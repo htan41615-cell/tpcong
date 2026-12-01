@@ -58,6 +58,8 @@ local CONFIG = {
 	Portal_Size = 6.5,
 	Portal_Distance = 4.5,
 	Portal_Duration = 5.0,
+	Door_Open_Time = 0.25,
+	Portal_Opacity = 0.85,
 	GateA_Rot_X = 0,
 	GateA_Rot_Y = 0,
 	GateA_Rot_Z = 0,
@@ -133,6 +135,8 @@ local function saveData()
 			Portal_Size = CONFIG.Portal_Size,
 			Portal_Distance = CONFIG.Portal_Distance,
 			Portal_Duration = CONFIG.Portal_Duration,
+			Door_Open_Time = CONFIG.Door_Open_Time,
+			Portal_Opacity = CONFIG.Portal_Opacity,
 			GateA_Rot_X = CONFIG.GateA_Rot_X,
 			GateA_Rot_Y = CONFIG.GateA_Rot_Y,
 			GateA_Rot_Z = CONFIG.GateA_Rot_Z,
@@ -231,6 +235,12 @@ local function loadData()
 		end
 		if type(decoded.config.Portal_Duration) == "number" then
 			CONFIG.Portal_Duration = math.clamp(math.floor(decoded.config.Portal_Duration * 100 + 0.5) / 100, 0.2, 30)
+		end
+		if type(decoded.config.Door_Open_Time) == "number" then
+			CONFIG.Door_Open_Time = math.clamp(math.floor(decoded.config.Door_Open_Time * 100 + 0.5) / 100, 0.05, 10)
+		end
+		if type(decoded.config.Portal_Opacity) == "number" then
+			CONFIG.Portal_Opacity = math.clamp(math.floor(decoded.config.Portal_Opacity * 100 + 0.5) / 100, 0.1, 1)
 		end
 		if type(decoded.config.GateA_Rot_X) == "number" then
 			CONFIG.GateA_Rot_X = math.clamp(math.floor(decoded.config.GateA_Rot_X + 0.5), -180, 180)
@@ -351,6 +361,16 @@ local function getCharAndHRP()
 	return char, hrp, hum
 end
 
+local function getHeadOrAbovePlayerPos(hrp)
+	if not hrp then return Vector3.zero end
+	local char = hrp.Parent
+	local head = char and char:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then
+		return head.Position + Vector3.new(0, head.Size.Y * 0.5 + 1.8, 0)
+	end
+	return hrp.Position + Vector3.new(0, 4.2, 0)
+end
+
 local function buildWorldParams()
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -416,6 +436,12 @@ local function getGateRotCF(gateTag)
 		math.rad(CONFIG.GateA_Rot_Y or 0),
 		math.rad(CONFIG.GateA_Rot_Z or 0)
 	)
+end
+
+local function getGateTrans(baseAlpha)
+	local opacity = math.clamp(CONFIG.Portal_Opacity or 0.85, 0.1, 1)
+	local visibleAmount = math.clamp(baseAlpha * opacity, 0.05, 0.96)
+	return math.clamp(1 - visibleAmount, 0.04, 0.95)
 end
 
 local function spawnBoltBetween(parent, startPos, endPos, colMain, colCore, life, thicknessMult)
@@ -525,11 +551,11 @@ local function spawnAuraBurst(parent, centerPos, pal, duration, scaleMult)
 	end)
 end
 
-local function createAnimeShojiDoor(parent, centerCF, width, heightOrDepth, duration, pal, openDuration, onTouchCallback)
-	local animatedParts = {}
-	local function addPart(shape, size, localCF, col, mat, trans)
-		local p = makeFXPart(parent, shape, size, centerCF * localCF, col, mat, trans, duration)
-		table.insert(animatedParts, p)
+local function createAnimeShojiDoor(parent, initCenterCF, width, heightOrDepth, duration, pal, openDuration, followAbovePlayer, onTouchCallback)
+	local partEntries = {}
+	local function addPart(shape, size, localCF, col, mat, baseAlpha)
+		local p = makeFXPart(parent, shape, size, initCenterCF * localCF, col, mat, getGateTrans(baseAlpha), duration)
+		table.insert(partEntries, { part = p, localCF = localCF, baseAlpha = baseAlpha })
 		return p
 	end
 
@@ -538,15 +564,15 @@ local function createAnimeShojiDoor(parent, centerCF, width, heightOrDepth, dura
 	local frameThick = math.clamp(0.2 * math.clamp(getIntensityScale(), 0.6, 1.8), 0.14, 0.38)
 	local barThick = math.clamp(0.08 * math.clamp(getIntensityScale(), 0.6, 1.6), 0.05, 0.16)
 
-	addPart(Enum.PartType.Block, Vector3.new(width * 0.94, heightOrDepth * 0.94, 0.06), CFrame.new(0, 0, 0), pal.inner, Enum.Material.Neon, 0.56)
-	addPart(Enum.PartType.Block, Vector3.new(width * 1.06, heightOrDepth * 1.06, 0.04), CFrame.new(0, 0, -0.04), pal.outer, Enum.Material.Neon, 0.78)
+	addPart(Enum.PartType.Block, Vector3.new(width * 0.94, heightOrDepth * 0.94, 0.06), CFrame.new(0, 0, 0), pal.inner, Enum.Material.Neon, 0.48)
+	addPart(Enum.PartType.Block, Vector3.new(width * 1.06, heightOrDepth * 1.06, 0.04), CFrame.new(0, 0, -0.04), pal.outer, Enum.Material.Neon, 0.26)
 
-	addPart(Enum.PartType.Block, Vector3.new(width + frameThick, frameThick * 1.3, frameThick * 1.3), CFrame.new(0, halfH, 0), pal.wood, Enum.Material.SmoothPlastic, 0.1)
-	addPart(Enum.PartType.Block, Vector3.new(width + frameThick, frameThick * 1.3, frameThick * 1.3), CFrame.new(0, -halfH, 0), pal.wood, Enum.Material.SmoothPlastic, 0.1)
-	addPart(Enum.PartType.Block, Vector3.new(frameThick * 1.3, heightOrDepth + frameThick, frameThick * 1.3), CFrame.new(-halfW, 0, 0), pal.wood, Enum.Material.SmoothPlastic, 0.1)
-	addPart(Enum.PartType.Block, Vector3.new(frameThick * 1.3, heightOrDepth + frameThick, frameThick * 1.3), CFrame.new(halfW, 0, 0), pal.wood, Enum.Material.SmoothPlastic, 0.1)
+	addPart(Enum.PartType.Block, Vector3.new(width + frameThick, frameThick * 1.3, frameThick * 1.3), CFrame.new(0, halfH, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
+	addPart(Enum.PartType.Block, Vector3.new(width + frameThick, frameThick * 1.3, frameThick * 1.3), CFrame.new(0, -halfH, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
+	addPart(Enum.PartType.Block, Vector3.new(frameThick * 1.3, heightOrDepth + frameThick, frameThick * 1.3), CFrame.new(-halfW, 0, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
+	addPart(Enum.PartType.Block, Vector3.new(frameThick * 1.3, heightOrDepth + frameThick, frameThick * 1.3), CFrame.new(halfW, 0, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
 
-	local trimGlow = addPart(Enum.PartType.Block, Vector3.new(width + frameThick * 1.8, heightOrDepth + frameThick * 1.8, 0.05), CFrame.new(0, 0, 0.02), pal.accent, Enum.Material.Neon, 0.38)
+	local trimGlow = addPart(Enum.PartType.Block, Vector3.new(width + frameThick * 1.8, heightOrDepth + frameThick * 1.8, 0.05), CFrame.new(0, 0, 0.02), pal.accent, Enum.Material.Neon, 0.66)
 
 	local leafW = halfW * 0.96
 	local leafH = heightOrDepth * 0.92
@@ -557,36 +583,36 @@ local function createAnimeShojiDoor(parent, centerCF, width, heightOrDepth, dura
 		local sign = isLeft and -1 or 1
 		local baseX = sign * (halfW * 0.48)
 		local group = {}
-		local screen = addPart(Enum.PartType.Block, Vector3.new(leafW, leafH, 0.07), CFrame.new(baseX, 0, 0.05), pal.inner, Enum.Material.Neon, 0.44)
-		local borderL = addPart(Enum.PartType.Block, Vector3.new(barThick * 1.2, leafH, barThick * 1.4), CFrame.new(baseX - leafW * 0.5, 0, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.12)
-		local borderR = addPart(Enum.PartType.Block, Vector3.new(barThick * 1.2, leafH, barThick * 1.4), CFrame.new(baseX + leafW * 0.5, 0, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.12)
-		local borderT = addPart(Enum.PartType.Block, Vector3.new(leafW, barThick * 1.2, barThick * 1.4), CFrame.new(baseX, leafH * 0.5, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.12)
-		local borderB = addPart(Enum.PartType.Block, Vector3.new(leafW, barThick * 1.2, barThick * 1.4), CFrame.new(baseX, -leafH * 0.5, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.12)
-		table.insert(group, { part = screen, offset = Vector3.new(baseX, 0, 0.05) })
-		table.insert(group, { part = borderL, offset = Vector3.new(baseX - leafW * 0.5, 0, 0.08) })
-		table.insert(group, { part = borderR, offset = Vector3.new(baseX + leafW * 0.5, 0, 0.08) })
-		table.insert(group, { part = borderT, offset = Vector3.new(baseX, leafH * 0.5, 0.08) })
-		table.insert(group, { part = borderB, offset = Vector3.new(baseX, -leafH * 0.5, 0.08) })
+		local screen = addPart(Enum.PartType.Block, Vector3.new(leafW, leafH, 0.07), CFrame.new(baseX, 0, 0.05), pal.inner, Enum.Material.Neon, 0.58)
+		local borderL = addPart(Enum.PartType.Block, Vector3.new(barThick * 1.2, leafH, barThick * 1.4), CFrame.new(baseX - leafW * 0.5, 0, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.9)
+		local borderR = addPart(Enum.PartType.Block, Vector3.new(barThick * 1.2, leafH, barThick * 1.4), CFrame.new(baseX + leafW * 0.5, 0, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.9)
+		local borderT = addPart(Enum.PartType.Block, Vector3.new(leafW, barThick * 1.2, barThick * 1.4), CFrame.new(baseX, leafH * 0.5, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.9)
+		local borderB = addPart(Enum.PartType.Block, Vector3.new(leafW, barThick * 1.2, barThick * 1.4), CFrame.new(baseX, -leafH * 0.5, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.9)
+		table.insert(group, { part = screen, offset = Vector3.new(baseX, 0, 0.05), rot = CFrame.new() })
+		table.insert(group, { part = borderL, offset = Vector3.new(baseX - leafW * 0.5, 0, 0.08), rot = CFrame.new() })
+		table.insert(group, { part = borderR, offset = Vector3.new(baseX + leafW * 0.5, 0, 0.08), rot = CFrame.new() })
+		table.insert(group, { part = borderT, offset = Vector3.new(baseX, leafH * 0.5, 0.08), rot = CFrame.new() })
+		table.insert(group, { part = borderB, offset = Vector3.new(baseX, -leafH * 0.5, 0.08), rot = CFrame.new() })
 
 		local rows = (state.Complexity == "MINIMAL") and 2 or ((state.Complexity == "ELABORATE") and 5 or 3)
 		local cols = (state.Complexity == "MINIMAL") and 1 or ((state.Complexity == "ELABORATE") and 3 or 2)
 
 		for r = 1, rows - 1 do
 			local yOff = -leafH * 0.5 + (leafH / rows) * r
-			local bar = addPart(Enum.PartType.Block, Vector3.new(leafW * 0.96, barThick, barThick), CFrame.new(baseX, yOff, 0.09), pal.wood, Enum.Material.SmoothPlastic, 0.16)
-			table.insert(group, { part = bar, offset = Vector3.new(baseX, yOff, 0.09) })
+			local bar = addPart(Enum.PartType.Block, Vector3.new(leafW * 0.96, barThick, barThick), CFrame.new(baseX, yOff, 0.09), pal.wood, Enum.Material.SmoothPlastic, 0.86)
+			table.insert(group, { part = bar, offset = Vector3.new(baseX, yOff, 0.09), rot = CFrame.new() })
 		end
 		for c = 1, cols - 1 do
 			local xOff = -leafW * 0.5 + (leafW / cols) * c
-			local bar = addPart(Enum.PartType.Block, Vector3.new(barThick, leafH * 0.96, barThick), CFrame.new(baseX + xOff, 0, 0.09), pal.wood, Enum.Material.SmoothPlastic, 0.16)
-			table.insert(group, { part = bar, offset = Vector3.new(baseX + xOff, 0, 0.09) })
+			local bar = addPart(Enum.PartType.Block, Vector3.new(barThick, leafH * 0.96, barThick), CFrame.new(baseX + xOff, 0, 0.09), pal.wood, Enum.Material.SmoothPlastic, 0.86)
+			table.insert(group, { part = bar, offset = Vector3.new(baseX + xOff, 0, 0.09), rot = CFrame.new() })
 		end
 
 		if state.Complexity == "ELABORATE" then
 			local diagLen = math.sqrt(leafW * leafW + leafH * leafH) * 0.42
-			local diag1 = addPart(Enum.PartType.Block, Vector3.new(barThick * 0.85, diagLen, barThick * 0.85), CFrame.new(baseX, 0, 0.1) * CFrame.Angles(0, 0, math.rad(45)), pal.outer, Enum.Material.Neon, 0.35)
-			local diag2 = addPart(Enum.PartType.Block, Vector3.new(barThick * 0.85, diagLen, barThick * 0.85), CFrame.new(baseX, 0, 0.1) * CFrame.Angles(0, 0, math.rad(-45)), pal.outer, Enum.Material.Neon, 0.35)
-			local crest = addPart(Enum.PartType.Block, Vector3.new(0.32, 0.32, 0.18), CFrame.new(baseX, 0, 0.12) * CFrame.Angles(0, 0, math.rad(45)), pal.core, Enum.Material.Neon, 0.15)
+			local diag1 = addPart(Enum.PartType.Block, Vector3.new(barThick * 0.85, diagLen, barThick * 0.85), CFrame.new(baseX, 0, 0.1) * CFrame.Angles(0, 0, math.rad(45)), pal.outer, Enum.Material.Neon, 0.68)
+			local diag2 = addPart(Enum.PartType.Block, Vector3.new(barThick * 0.85, diagLen, barThick * 0.85), CFrame.new(baseX, 0, 0.1) * CFrame.Angles(0, 0, math.rad(-45)), pal.outer, Enum.Material.Neon, 0.68)
+			local crest = addPart(Enum.PartType.Block, Vector3.new(0.32, 0.32, 0.18), CFrame.new(baseX, 0, 0.12) * CFrame.Angles(0, 0, math.rad(45)), pal.core, Enum.Material.Neon, 0.88)
 			table.insert(group, { part = diag1, offset = Vector3.new(baseX, 0, 0.1), rot = CFrame.Angles(0, 0, math.rad(45)) })
 			table.insert(group, { part = diag2, offset = Vector3.new(baseX, 0, 0.1), rot = CFrame.Angles(0, 0, math.rad(-45)) })
 			table.insert(group, { part = crest, offset = Vector3.new(baseX, 0, 0.12), rot = CFrame.Angles(0, 0, math.rad(45)) })
@@ -597,45 +623,18 @@ local function createAnimeShojiDoor(parent, centerCF, width, heightOrDepth, dura
 	leftLeafParts = makeLeafGroup(true)
 	rightLeafParts = makeLeafGroup(false)
 
-	local openAnimTime = math.clamp(openDuration or 0.25, 0.05, math.max(0.05, duration * 0.85))
+	local openAnimTime = math.clamp(openDuration or CONFIG.Door_Open_Time or 0.25, 0.05, math.max(0.05, duration * 0.85))
 	local slideShift = halfW * 0.68
+	local currentCenterCF = initCenterCF
+	local openProgress = state.Door_Open_FX_Enabled and 0 or 1
+	local fadeFactor = 1
 
-	if state.Door_Open_FX_Enabled then
-		local tInfo = TweenInfo.new(openAnimTime, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		for _, item in ipairs(leftLeafParts) do
-			local targetCF = centerCF * CFrame.new(item.offset + Vector3.new(-slideShift, 0, 0)) * (item.rot or CFrame.new())
-			TweenService:Create(item.part, tInfo, { CFrame = targetCF }):Play()
-		end
-		for _, item in ipairs(rightLeafParts) do
-			local targetCF = centerCF * CFrame.new(item.offset + Vector3.new(slideShift, 0, 0)) * (item.rot or CFrame.new())
-			TweenService:Create(item.part, tInfo, { CFrame = targetCF }):Play()
-		end
-	else
-		for _, item in ipairs(leftLeafParts) do
-			item.part.CFrame = centerCF * CFrame.new(item.offset + Vector3.new(-slideShift, 0, 0)) * (item.rot or CFrame.new())
-		end
-		for _, item in ipairs(rightLeafParts) do
-			item.part.CFrame = centerCF * CFrame.new(item.offset + Vector3.new(slideShift, 0, 0)) * (item.rot or CFrame.new())
-		end
-	end
-
-	local closeStart = math.max(openAnimTime, duration - 0.28)
-	local closeTime = math.max(0.12, duration - closeStart)
-	task.delay(closeStart, function()
-		if not parent.Parent then return end
-		local cInfo = TweenInfo.new(closeTime, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
-		for _, p in ipairs(animatedParts) do
-			if p and p.Parent then
-				TweenService:Create(p, cInfo, { Transparency = 1 }):Play()
-			end
-		end
-	end)
-
+	local hitbox = nil
 	if onTouchCallback then
-		local hitbox = Instance.new("Part")
+		hitbox = Instance.new("Part")
 		hitbox.Name = "MagicTPGateTouch"
 		hitbox.Size = Vector3.new(math.max(3.6, width * 0.96), math.max(3.6, heightOrDepth * 0.96), 3.0)
-		hitbox.CFrame = centerCF
+		hitbox.CFrame = currentCenterCF
 		hitbox.Anchored = true
 		hitbox.CanCollide = false
 		hitbox.CanQuery = false
@@ -655,40 +654,107 @@ local function createAnimeShojiDoor(parent, centerCF, width, heightOrDepth, dura
 		end)
 	end
 
+	local function applyAllTransformsAndAlpha()
+		local leafLookup = {}
+		for _, item in ipairs(leftLeafParts) do
+			leafLookup[item.part] = item.offset + Vector3.new(-slideShift * openProgress, 0, 0)
+		end
+		for _, item in ipairs(rightLeafParts) do
+			leafLookup[item.part] = item.offset + Vector3.new(slideShift * openProgress, 0, 0)
+		end
+		for _, entry in ipairs(partEntries) do
+			if entry.part and entry.part.Parent then
+				local customOff = leafLookup[entry.part]
+				if customOff then
+					entry.part.CFrame = currentCenterCF * CFrame.new(customOff) * entry.localCF.Rotation
+				else
+					entry.part.CFrame = currentCenterCF * entry.localCF
+				end
+				local alphaNow = entry.baseAlpha * fadeFactor
+				entry.part.Transparency = getGateTrans(alphaNow)
+			end
+		end
+		if hitbox and hitbox.Parent then
+			hitbox.CFrame = currentCenterCF
+		end
+	end
+
+	applyAllTransformsAndAlpha()
+
+	local elapsed = 0
+	local closeStart = math.max(openAnimTime, duration - 0.28)
+	local closeTime = math.max(0.12, duration - closeStart)
+	local animConn
+	animConn = RunService.RenderStepped:Connect(function(dt)
+		elapsed += dt
+		if elapsed >= duration or not parent.Parent then
+			if animConn then animConn:Disconnect() end
+			return
+		end
+
+		if followAbovePlayer then
+			local _, hrp = getCharAndHRP()
+			if hrp then
+				local abovePos = getHeadOrAbovePlayerPos(hrp)
+				local flatLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
+				if flatLook.Magnitude < 0.01 then flatLook = Vector3.new(0, 0, -1) else flatLook = flatLook.Unit end
+				local orient = CFrame.lookAt(Vector3.zero, flatLook) * CFrame.Angles(math.rad(90), 0, 0) * getGateRotCF("B")
+				currentCenterCF = CFrame.new(abovePos) * orient.Rotation
+			end
+		end
+
+		if state.Door_Open_FX_Enabled then
+			local rawOpen = math.clamp(elapsed / openAnimTime, 0, 1)
+			local eased = 1 - ((1 - rawOpen) ^ 4)
+			openProgress = eased
+		else
+			openProgress = 1
+		end
+
+		if elapsed >= closeStart then
+			local cAlpha = math.clamp((elapsed - closeStart) / closeTime, 0, 1)
+			fadeFactor = math.clamp(1 - cAlpha, 0, 1)
+		end
+
+		applyAllTransformsAndAlpha()
+	end)
+
 	return {
-		centerPos = centerCF.Position,
+		centerPos = currentCenterCF.Position,
 		emitFromInside = function(rayCount)
 			if not parent.Parent then return end
+			local posNow = currentCenterCF.Position
 			local n = math.min(rayCount or getDensityCount(), 18)
 			for i = 1, n do
 				local rx = (math.random() * 2 - 1) * (halfW * 0.72)
 				local ry = (math.random() * 2 - 1) * (halfH * 0.72)
-				local startPt = (centerCF * CFrame.new(rx, ry, 0.05)).Position
-				local outDir = (centerCF.RightVector * (rx * 0.8) + centerCF.UpVector * (ry * 0.8) + centerCF.LookVector * (width * 0.45)).Unit
+				local startPt = (currentCenterCF * CFrame.new(rx, ry, 0.05)).Position
+				local outDir = (currentCenterCF.RightVector * (rx * 0.8) + currentCenterCF.UpVector * (ry * 0.8) + currentCenterCF.LookVector * (width * 0.45)).Unit
 				local endPt = startPt + outDir * (width * 0.5 * math.clamp(getIntensityScale(), 0.6, 2.0))
 				spawnBoltBetween(parent, startPt, endPt, pal.outer, pal.core, 0.25, 0.95)
 			end
+			return posNow
 		end,
 		pulseGlow = function()
 			if trimGlow and trimGlow.Parent then
 				TweenService:Create(trimGlow, TweenInfo.new(0.18, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
 					Size = Vector3.new(width + frameThick * 2.6, heightOrDepth + frameThick * 2.6, 0.1),
-					Transparency = 0.08
+					Transparency = getGateTrans(0.95)
 				}):Play()
 			end
 		end
 	}
 end
 
-local function createHorizontalGate(parent, centerPos, flatLook, width, depth, duration, pal, openDuration, gateTag, onTouchCallback)
+local function createHorizontalGate(parent, centerPos, flatLook, width, depth, duration, pal, openDuration, gateTag, followAbovePlayer, onTouchCallback)
 	local orient = CFrame.lookAt(Vector3.zero, flatLook) * CFrame.Angles(math.rad(90), 0, 0) * getGateRotCF(gateTag)
 	local cf = CFrame.new(centerPos) * orient.Rotation
-	return createAnimeShojiDoor(parent, cf, width, depth, duration, pal, openDuration, onTouchCallback)
+	return createAnimeShojiDoor(parent, cf, width, depth, duration, pal, openDuration, followAbovePlayer, onTouchCallback)
 end
 
 local function createVerticalGate(parent, centerPos, flatLook, width, height, duration, pal, openDuration, gateTag, onTouchCallback)
 	local cf = CFrame.lookAt(centerPos, centerPos + flatLook) * getGateRotCF(gateTag)
-	return createAnimeShojiDoor(parent, cf, width, height, duration, pal, openDuration, onTouchCallback)
+	return createAnimeShojiDoor(parent, cf, width, height, duration, pal, openDuration, false, onTouchCallback)
 end
 local function getCharacterOuterRadiusAndPoint(char, centerPos)
 	local maxReach = 2.4
@@ -1200,6 +1266,10 @@ local function getGateDistOffset()
 	return math.clamp(CONFIG.Portal_Distance, 0, 100)
 end
 
+local function getDoorOpenDuration()
+	return math.clamp(CONFIG.Door_Open_Time or 0.25, 0.05, 10)
+end
+
 local function getEffectiveDelayAB()
 	if not state.Pre_Delay_Enabled then
 		return 0, 0
@@ -1247,23 +1317,24 @@ end
 
 local function spawnGatesForOriginAndDest(fxFolder, originPos, destPos, flatLook, duration, pal, openDuration)
 	local gates = {}
+	local _, hrp = getCharAndHRP()
 	local gateDist = getGateDistOffset()
 	local backDepth = math.max(3.5, gateDist + 2.5)
-	local upHeight = math.max(5.5, gateDist + 4.5)
 	local w = math.clamp(CONFIG.Portal_Size * 0.85, 2.8, 28)
 	local h = math.clamp(CONFIG.Portal_Size, 3.2, 30)
+	local doorOpenSec = getDoorOpenDuration()
 
 	if state.Horizontal_Gate_Enabled then
 		local gateAPos = originPos + flatLook * math.max(2.2, gateDist) - Vector3.new(0, 2.55, 0)
-		local gateBPos = destPos + Vector3.new(0, upHeight, 0)
-		local gA = createHorizontalGate(fxFolder, gateAPos, flatLook, w, w, duration, pal, openDuration, "A", function()
+		local gateBAbovePos = getHeadOrAbovePlayerPos(hrp)
+		local gA = createHorizontalGate(fxFolder, gateAPos, flatLook, w, w, duration, pal, doorOpenSec, "A", false, function()
 			if canRelayNow() then
 				activeChargeToken += 1
 				isChargingTP = false
 				commitTeleportDestination(destPos, flatLook, pal, fxFolder)
 			end
 		end)
-		local gB = createHorizontalGate(fxFolder, gateBPos, flatLook, w, w, duration, pal, openDuration, "B", function()
+		local gB = createHorizontalGate(fxFolder, gateBAbovePos, flatLook, w, w, duration, pal, doorOpenSec, "B", true, function()
 			if canRelayNow() then
 				activeChargeToken += 1
 				isChargingTP = false
@@ -1277,14 +1348,14 @@ local function spawnGatesForOriginAndDest(fxFolder, originPos, destPos, flatLook
 	if state.Vertical_Gate_Enabled then
 		local vGateAPos = originPos + flatLook * math.max(2.6, gateDist)
 		local vGateBPos = destPos - flatLook * backDepth
-		local gV1 = createVerticalGate(fxFolder, vGateAPos, flatLook, w * 0.78, h, duration, pal, openDuration, "A", function()
+		local gV1 = createVerticalGate(fxFolder, vGateAPos, flatLook, w * 0.78, h, duration, pal, doorOpenSec, "A", function()
 			if canRelayNow() then
 				activeChargeToken += 1
 				isChargingTP = false
 				commitTeleportDestination(destPos, flatLook, pal, fxFolder)
 			end
 		end)
-		local gV2 = createVerticalGate(fxFolder, vGateBPos, -flatLook, w * 0.78, h, duration, pal, openDuration, "B", function()
+		local gV2 = createVerticalGate(fxFolder, vGateBPos, -flatLook, w * 0.78, h, duration, pal, doorOpenSec, "B", function()
 			if canRelayNow() then
 				activeChargeToken += 1
 				isChargingTP = false
@@ -1323,7 +1394,7 @@ local function executeMoveAndEffects(dest, preFXFolder, preGates)
 		if state.Effect_Style == "PORTAL" then
 			local gates = preGates
 			if not gates or #gates == 0 then
-				gates = spawnGatesForOriginAndDest(fxFolder, oldPos, dest, flatLook, CONFIG.Portal_Duration, pal, 0.22)
+				gates = spawnGatesForOriginAndDest(fxFolder, oldPos, dest, flatLook, CONFIG.Portal_Duration, pal, getDoorOpenDuration())
 			end
 			for _, g in ipairs(gates) do
 				if g.pulseGlow then g.pulseGlow() end
@@ -1362,8 +1433,7 @@ local function startTeleportSequence(dest)
 		if flatLook.Magnitude < 0.01 then flatLook = Vector3.new(0, 0, -1) else flatLook = flatLook.Unit end
 		local gateLife = math.max(CONFIG.Portal_Duration, 6.0)
 		local fxFolder = createFXFolder(gateLife + 0.8)
-		local timeA = math.max(0.08, getEffectiveDelayAB())
-		local gates = spawnGatesForOriginAndDest(fxFolder, hrp.Position, dest, flatLook, gateLife, pal, timeA)
+		local gates = spawnGatesForOriginAndDest(fxFolder, hrp.Position, dest, flatLook, gateLife, pal, getDoorOpenDuration())
 		for _, g in ipairs(gates) do
 			if g.pulseGlow then g.pulseGlow() end
 			if g.emitFromInside then g.emitFromInside(getDensityCount()) end
@@ -1388,7 +1458,7 @@ local function startTeleportSequence(dest)
 				local flatLook = Vector3.new(look.X, 0, look.Z)
 				if flatLook.Magnitude < 0.01 then flatLook = Vector3.new(0, 0, -1) else flatLook = flatLook.Unit end
 				if state.Effect_Style == "PORTAL" then
-					preGates = spawnGatesForOriginAndDest(fxFolder, curHRP.Position, dest, flatLook, totalDelay + CONFIG.Portal_Duration, pal, math.max(0.05, timeA))
+					preGates = spawnGatesForOriginAndDest(fxFolder, curHRP.Position, dest, flatLook, totalDelay + CONFIG.Portal_Duration, pal, getDoorOpenDuration())
 					for _, g in ipairs(preGates) do
 						if g.emitFromInside then
 							g.emitFromInside(math.max(2, math.floor(getDensityCount() * 0.55)))
@@ -1462,9 +1532,9 @@ iconStroke.Color = Color3.fromRGB(70, 130, 180)
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "TPMenu"
-mainFrame.Size = UDim2.new(0, 320, 0, 286)
-mainFrame.Position = UDim2.new(0.22, 0, 0.16, 0)
-mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+mainFrame.Size = UDim2.new(0, 326, 0, 294)
+mainFrame.Position = UDim2.new(0.20, 0, 0.14, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(18, 19, 24)
 mainFrame.BorderSizePixel = 0
 mainFrame.Visible = false
 mainFrame.Active = true
@@ -1473,7 +1543,7 @@ mainFrame.Parent = screenGui
 Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 3)
 local mainStroke = Instance.new("UIStroke", mainFrame)
 mainStroke.Thickness = 1.5
-mainStroke.Color = Color3.fromRGB(55, 65, 80)
+mainStroke.Color = Color3.fromRGB(58, 72, 92)
 
 task.defer(function()
 	local vp = Camera.ViewportSize
@@ -1486,8 +1556,8 @@ task.defer(function()
 		)
 	end
 	if uiPos.MenuX and uiPos.MenuY then
-		local mw = mainFrame.AbsoluteSize.X > 0 and mainFrame.AbsoluteSize.X or 320
-		local mh = mainFrame.AbsoluteSize.Y > 0 and mainFrame.AbsoluteSize.Y or 286
+		local mw = mainFrame.AbsoluteSize.X > 0 and mainFrame.AbsoluteSize.X or 326
+		local mh = mainFrame.AbsoluteSize.Y > 0 and mainFrame.AbsoluteSize.Y or 294
 		mainFrame.Position = UDim2.fromOffset(
 			math.clamp(uiPos.MenuX, 0, math.max(0, vp.X - mw)),
 			math.clamp(uiPos.MenuY, 0, math.max(0, vp.Y - mh))
@@ -1519,7 +1589,7 @@ mainFrame:GetPropertyChangedSignal("AbsolutePosition"):Connect(scheduleSavePos)
 
 local topBar = Instance.new("Frame")
 topBar.Size = UDim2.new(1, 0, 0, 28)
-topBar.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+topBar.BackgroundColor3 = Color3.fromRGB(27, 29, 36)
 topBar.BorderSizePixel = 0
 topBar.Parent = mainFrame
 Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 2)
@@ -1529,7 +1599,7 @@ titleLbl.Size = UDim2.new(1, -34, 1, 0)
 titleLbl.Position = UDim2.new(0, 10, 0, 0)
 titleLbl.BackgroundTransparency = 1
 titleLbl.Text = "PHÉP TP TEST"
-titleLbl.TextColor3 = Color3.fromRGB(235, 235, 245)
+titleLbl.TextColor3 = Color3.fromRGB(238, 242, 250)
 titleLbl.Font = Enum.Font.GothamBold
 titleLbl.TextSize = 12
 titleLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -1538,9 +1608,9 @@ titleLbl.Parent = topBar
 local closeBtn = Instance.new("TextButton")
 closeBtn.Size = UDim2.new(0, 22, 0, 20)
 closeBtn.Position = UDim2.new(1, -26, 0.5, -10)
-closeBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+closeBtn.BackgroundColor3 = Color3.fromRGB(45, 48, 58)
 closeBtn.Text = "-"
-closeBtn.TextColor3 = Color3.fromRGB(220, 220, 230)
+closeBtn.TextColor3 = Color3.fromRGB(220, 224, 235)
 closeBtn.Font = Enum.Font.GothamBold
 closeBtn.TextSize = 14
 closeBtn.Parent = topBar
@@ -1549,7 +1619,7 @@ Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 2)
 local tabBar = Instance.new("Frame")
 tabBar.Size = UDim2.new(1, -12, 0, 24)
 tabBar.Position = UDim2.new(0, 6, 0, 32)
-tabBar.BackgroundColor3 = Color3.fromRGB(26, 26, 32)
+tabBar.BackgroundColor3 = Color3.fromRGB(25, 27, 34)
 tabBar.BorderSizePixel = 0
 tabBar.Parent = mainFrame
 Instance.new("UICorner", tabBar).CornerRadius = UDim.new(0, 2)
@@ -1575,7 +1645,7 @@ Instance.new("UICorner", tabFxBtn).CornerRadius = UDim.new(0, 2)
 local subTabBar = Instance.new("Frame")
 subTabBar.Size = UDim2.new(1, -12, 0, 22)
 subTabBar.Position = UDim2.new(0, 6, 0, 60)
-subTabBar.BackgroundColor3 = Color3.fromRGB(23, 24, 30)
+subTabBar.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
 subTabBar.BorderSizePixel = 0
 subTabBar.Parent = mainFrame
 Instance.new("UICorner", subTabBar).CornerRadius = UDim.new(0, 2)
@@ -1683,10 +1753,38 @@ local pageDelay = subTabPages.DELAY
 local pageGate = subTabPages.GATE
 local pagePoint = subTabPages.POINT
 
+local function makeSectionHeader(parent, text, order, accentCol)
+	local hdr = Instance.new("Frame")
+	hdr.Size = UDim2.new(1, -4, 0, 20)
+	hdr.BackgroundColor3 = Color3.fromRGB(24, 27, 35)
+	hdr.BorderSizePixel = 0
+	hdr.LayoutOrder = order
+	hdr.Parent = parent
+	Instance.new("UICorner", hdr).CornerRadius = UDim.new(0, 2)
+
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.new(0, 3, 1, -4)
+	bar.Position = UDim2.new(0, 3, 0, 2)
+	bar.BackgroundColor3 = accentCol or Color3.fromRGB(115, 200, 255)
+	bar.BorderSizePixel = 0
+	bar.Parent = hdr
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -14, 1, 0)
+	lbl.Position = UDim2.new(0, 10, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = text
+	lbl.TextColor3 = accentCol or Color3.fromRGB(165, 225, 255)
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 10
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = hdr
+end
+
 local function makeToggle(parent, text, order, initVal, onToggle)
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, -4, 0, 32)
-	row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	row.BackgroundColor3 = Color3.fromRGB(30, 31, 38)
 	row.BorderSizePixel = 0
 	row.LayoutOrder = order
 	row.Parent = parent
@@ -1697,7 +1795,7 @@ local function makeToggle(parent, text, order, initVal, onToggle)
 	lbl.Position = UDim2.new(0, 10, 0, 0)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = text
-	lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+	lbl.TextColor3 = Color3.fromRGB(232, 234, 242)
 	lbl.Font = Enum.Font.GothamSemibold
 	lbl.TextSize = 11
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -1745,7 +1843,7 @@ local function makeNumBox(parent, text, order, minVal, maxVal, initVal, allowDec
 
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, -4, 0, 32)
-	row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	row.BackgroundColor3 = Color3.fromRGB(30, 31, 38)
 	row.BorderSizePixel = 0
 	row.LayoutOrder = order
 	row.Parent = parent
@@ -1756,7 +1854,7 @@ local function makeNumBox(parent, text, order, minVal, maxVal, initVal, allowDec
 	lbl.Position = UDim2.new(0, 10, 0, 0)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = text
-	lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+	lbl.TextColor3 = Color3.fromRGB(232, 234, 242)
 	lbl.Font = Enum.Font.GothamSemibold
 	lbl.TextSize = 11
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -1818,10 +1916,10 @@ local function makeNumBox(parent, text, order, minVal, maxVal, initVal, allowDec
 	end)
 end
 
-local function makeSingleGateXYZBar(parent, order, titleText, keyX, keyY, keyZ)
+local function makeSingleGateXYZBar(parent, order, titleText, keyX, keyY, keyZ, badgeCol)
 	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -4, 0, 76)
-	row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	row.Size = UDim2.new(1, -4, 0, 78)
+	row.BackgroundColor3 = Color3.fromRGB(30, 31, 38)
 	row.BorderSizePixel = 0
 	row.LayoutOrder = order
 	row.Parent = parent
@@ -1832,16 +1930,16 @@ local function makeSingleGateXYZBar(parent, order, titleText, keyX, keyY, keyZ)
 	headLbl.Position = UDim2.new(0, 10, 0, 3)
 	headLbl.BackgroundTransparency = 1
 	headLbl.Text = titleText
-	headLbl.TextColor3 = Color3.fromRGB(230, 230, 240)
-	headLbl.Font = Enum.Font.GothamSemibold
+	headLbl.TextColor3 = badgeCol or Color3.fromRGB(235, 240, 250)
+	headLbl.Font = Enum.Font.GothamBold
 	headLbl.TextSize = 10
 	headLbl.TextXAlignment = Enum.TextXAlignment.Left
 	headLbl.Parent = row
 
 	local axes = {
-		{ key = keyX, label = "X", y = 20, col = Color3.fromRGB(255, 110, 110) },
-		{ key = keyY, label = "Y", y = 38, col = Color3.fromRGB(110, 240, 140) },
-		{ key = keyZ, label = "Z", y = 56, col = Color3.fromRGB(115, 200, 255) }
+		{ key = keyX, label = "X", y = 21, col = Color3.fromRGB(255, 110, 110) },
+		{ key = keyY, label = "Y", y = 39, col = Color3.fromRGB(110, 240, 140) },
+		{ key = keyZ, label = "Z", y = 57, col = Color3.fromRGB(115, 200, 255) }
 	}
 
 	for _, ax in ipairs(axes) do
@@ -1965,7 +2063,7 @@ end
 local function makeSpectrumPicker(parent, order)
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, -4, 0, 56)
-	row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	row.BackgroundColor3 = Color3.fromRGB(30, 31, 38)
 	row.BorderSizePixel = 0
 	row.LayoutOrder = order
 	row.Parent = parent
@@ -1976,7 +2074,7 @@ local function makeSpectrumPicker(parent, order)
 	lbl.Position = UDim2.new(0, 10, 0, 4)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = "Quang phổ màu"
-	lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+	lbl.TextColor3 = Color3.fromRGB(232, 234, 242)
 	lbl.Font = Enum.Font.GothamSemibold
 	lbl.TextSize = 11
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -2109,15 +2207,17 @@ local function makeSpectrumPicker(parent, order)
 	end)
 end
 
-makeToggle(pageBasic, "Nhấn 2 lần để TP", 1, state.Enabled, function(val)
+makeSectionHeader(pageBasic, "KÍCH HOẠT & HƯỚNG DI CHUYỂN", 1, Color3.fromRGB(115, 215, 255))
+
+makeToggle(pageBasic, "Nhấn 2 lần để TP", 2, state.Enabled, function(val)
 	state.Enabled = val
 end)
 
 local airRow = Instance.new("Frame")
 airRow.Size = UDim2.new(1, -4, 0, 32)
-airRow.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+airRow.BackgroundColor3 = Color3.fromRGB(30, 31, 38)
 airRow.BorderSizePixel = 0
-airRow.LayoutOrder = 2
+airRow.LayoutOrder = 3
 airRow.Parent = pageBasic
 Instance.new("UICorner", airRow).CornerRadius = UDim.new(0, 2)
 
@@ -2126,7 +2226,7 @@ airLbl.Size = UDim2.new(0.38, -6, 1, 0)
 airLbl.Position = UDim2.new(0, 10, 0, 0)
 airLbl.BackgroundTransparency = 1
 airLbl.Text = "Khoảng không"
-airLbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+airLbl.TextColor3 = Color3.fromRGB(232, 234, 242)
 airLbl.Font = Enum.Font.GothamSemibold
 airLbl.TextSize = 11
 airLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -2161,90 +2261,114 @@ airBtn.MouseButton1Click:Connect(function()
 	saveData()
 end)
 
-makeToggle(pageBasic, "Lên đỉnh", 3, state.Climb_Top, function(val)
+makeSectionHeader(pageBasic, "ĐỘ CAO & GIỚI HẠN BẢN ĐỒ", 4, Color3.fromRGB(125, 235, 165))
+
+makeToggle(pageBasic, "Lên đỉnh", 5, state.Climb_Top, function(val)
 	state.Climb_Top = val
 end)
 
-makeToggle(pageBasic, "Ép hạ Y", 4, state.Drop_Y, function(val)
+makeToggle(pageBasic, "Ép hạ Y", 6, state.Drop_Y, function(val)
 	state.Drop_Y = val
 end)
 
-makeToggle(pageBasic, "Rìa map", 5, state.Edge_Guard, function(val)
+makeToggle(pageBasic, "Rìa map", 7, state.Edge_Guard, function(val)
 	state.Edge_Guard = val
 end)
 
-makeToggle(pageDelay, "Delay trước TP", 1, state.Pre_Delay_Enabled, function(val)
+makeSectionHeader(pageDelay, "NHỊP DELAY TRƯỚC KHI DỊCH CHUYỂN", 1, Color3.fromRGB(255, 195, 105))
+
+makeToggle(pageDelay, "Delay trước TP", 2, state.Pre_Delay_Enabled, function(val)
 	state.Pre_Delay_Enabled = val
 end)
 
-makeToggle(pageDelay, "Tách chỉnh A & B", 2, state.Split_AB_Enabled, function(val)
+makeToggle(pageDelay, "Tách chỉnh A & B", 3, state.Split_AB_Enabled, function(val)
 	state.Split_AB_Enabled = val
 end)
 
-makeNumBox(pageDelay, "Thời gian A (mở)", 3, 0, 30, CONFIG.Delay_Time_A, true, function(val)
+makeNumBox(pageDelay, "Thời gian A (mở)", 4, 0, 30, CONFIG.Delay_Time_A, true, function(val)
 	CONFIG.Delay_Time_A = val
 end)
 
-makeNumBox(pageDelay, "Thời gian B (chờ)", 4, 0, 30, CONFIG.Delay_Time_B, true, function(val)
+makeNumBox(pageDelay, "Thời gian B (chờ)", 5, 0, 30, CONFIG.Delay_Time_B, true, function(val)
 	CONFIG.Delay_Time_B = val
 end)
 
-makeNumBox(pageDelay, "Giây delay TP", 5, 0, 30, CONFIG.Pre_TP_Delay, true, function(val)
+makeNumBox(pageDelay, "Giây delay TP", 6, 0, 30, CONFIG.Pre_TP_Delay, true, function(val)
 	CONFIG.Pre_TP_Delay = val
 end)
 
-makeToggle(pageDelay, "Delay chờ hồi", 6, state.Cooldown_Enabled, function(val)
+makeSectionHeader(pageDelay, "THỜI GIAN HỒI CHIÊU", 7, Color3.fromRGB(145, 215, 255))
+
+makeToggle(pageDelay, "Delay chờ hồi", 8, state.Cooldown_Enabled, function(val)
 	state.Cooldown_Enabled = val
 end)
 
-makeNumBox(pageDelay, "Giây chờ hồi", 7, 0, 30, CONFIG.TP_Cooldown, true, function(val)
+makeNumBox(pageDelay, "Giây chờ hồi", 9, 0, 30, CONFIG.TP_Cooldown, true, function(val)
 	CONFIG.TP_Cooldown = val
 end)
 
-makeToggle(pageGate, "Mở cổng chờ chạm TP", 1, state.Portal_Wait_Touch_Only, function(val)
+makeSectionHeader(pageGate, "CHẾ ĐỘ & LOẠI CỔNG", 1, Color3.fromRGB(130, 220, 255))
+
+makeToggle(pageGate, "Mở cổng chờ chạm TP", 2, state.Portal_Wait_Touch_Only, function(val)
 	state.Portal_Wait_Touch_Only = val
 end)
 
-makeToggle(pageGate, "Cổng ngang", 2, state.Horizontal_Gate_Enabled, function(val)
+makeToggle(pageGate, "Cổng ngang (B trên đầu)", 3, state.Horizontal_Gate_Enabled, function(val)
 	state.Horizontal_Gate_Enabled = val
 end)
 
-makeToggle(pageGate, "Cổng dọc", 3, state.Vertical_Gate_Enabled, function(val)
+makeToggle(pageGate, "Cổng dọc", 4, state.Vertical_Gate_Enabled, function(val)
 	state.Vertical_Gate_Enabled = val
 end)
 
-makeToggle(pageGate, "Chạm cổng mới TP", 4, state.Portal_Touch_TP, function(val)
+makeToggle(pageGate, "Chạm cổng mới TP", 5, state.Portal_Touch_TP, function(val)
 	state.Portal_Touch_TP = val
 end)
 
-makeSingleGateXYZBar(pageGate, 5, "Trục X / Y / Z Cổng A (-180 đến 180)", "GateA_Rot_X", "GateA_Rot_Y", "GateA_Rot_Z")
-makeSingleGateXYZBar(pageGate, 6, "Trục X / Y / Z Cổng B (-180 đến 180)", "GateB_Rot_X", "GateB_Rot_Y", "GateB_Rot_Z")
+makeSectionHeader(pageGate, "THÔNG SỐ & ĐỘ ĐẬM CỔNG", 6, Color3.fromRGB(255, 195, 105))
 
-makeNumBox(pageGate, "Kích cỡ cổng", 7, 2, 40, CONFIG.Portal_Size, true, function(val)
+makeNumBox(pageGate, "Thời gian mở cửa", 7, 0.05, 10, CONFIG.Door_Open_Time, true, function(val)
+	CONFIG.Door_Open_Time = val
+end)
+
+makeNumBox(pageGate, "Độ đậm cổng (0.1 - 1)", 8, 0.1, 1, CONFIG.Portal_Opacity, true, function(val)
+	CONFIG.Portal_Opacity = val
+end)
+
+makeNumBox(pageGate, "Kích cỡ cổng", 9, 2, 40, CONFIG.Portal_Size, true, function(val)
 	CONFIG.Portal_Size = val
 end)
 
-makeNumBox(pageGate, "Khoảng cách cổng", 8, 0, 100, CONFIG.Portal_Distance, true, function(val)
+makeNumBox(pageGate, "Khoảng cách cổng", 10, 0, 100, CONFIG.Portal_Distance, true, function(val)
 	CONFIG.Portal_Distance = val
 end)
 
-makeNumBox(pageGate, "Thời gian cổng", 9, 0.2, 30, CONFIG.Portal_Duration, true, function(val)
+makeNumBox(pageGate, "Thời gian cổng", 11, 0.2, 30, CONFIG.Portal_Duration, true, function(val)
 	CONFIG.Portal_Duration = val
 end)
 
-makeNumBox(pagePoint, "Tầm TP tối đa", 1, 10, 50000, CONFIG.Max_TP_Range, false, function(val)
+makeSectionHeader(pageGate, "GÓC XOAY RIÊNG TỪNG CỔNG", 12, Color3.fromRGB(165, 240, 165))
+
+makeSingleGateXYZBar(pageGate, 13, "Góc xoay riêng CỔNG A (-180 đến 180)", "GateA_Rot_X", "GateA_Rot_Y", "GateA_Rot_Z", Color3.fromRGB(130, 225, 255))
+makeSingleGateXYZBar(pageGate, 14, "Góc xoay riêng CỔNG B (-180 đến 180)", "GateB_Rot_X", "GateB_Rot_Y", "GateB_Rot_Z", Color3.fromRGB(255, 185, 115))
+
+makeSectionHeader(pagePoint, "PHẠM VI & BIÊN BẢN ĐỒ", 1, Color3.fromRGB(130, 220, 255))
+
+makeNumBox(pagePoint, "Tầm TP tối đa", 2, 10, 50000, CONFIG.Max_TP_Range, false, function(val)
 	CONFIG.Max_TP_Range = val
 end)
 
-makeNumBox(pagePoint, "Bán kính rìa map", 2, 50, 100000, CONFIG.Max_Map_Radius, false, function(val)
+makeNumBox(pagePoint, "Bán kính rìa map", 3, 50, 100000, CONFIG.Max_Map_Radius, false, function(val)
 	CONFIG.Max_Map_Radius = val
 end)
 
+makeSectionHeader(pagePoint, "ĐIỂM ĐÃ LƯU", 4, Color3.fromRGB(130, 240, 165))
+
 local lastPtRow = Instance.new("Frame")
 lastPtRow.Size = UDim2.new(1, -4, 0, 42)
-lastPtRow.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+lastPtRow.BackgroundColor3 = Color3.fromRGB(30, 31, 38)
 lastPtRow.BorderSizePixel = 0
-lastPtRow.LayoutOrder = 3
+lastPtRow.LayoutOrder = 5
 lastPtRow.Parent = pagePoint
 Instance.new("UICorner", lastPtRow).CornerRadius = UDim.new(0, 2)
 
@@ -2253,7 +2377,7 @@ lastPtTitle.Size = UDim2.new(1, -86, 0, 15)
 lastPtTitle.Position = UDim2.new(0, 10, 0, 4)
 lastPtTitle.BackgroundTransparency = 1
 lastPtTitle.Text = "Điểm TP cuối cùng"
-lastPtTitle.TextColor3 = Color3.fromRGB(230, 230, 240)
+lastPtTitle.TextColor3 = Color3.fromRGB(232, 234, 242)
 lastPtTitle.Font = Enum.Font.GothamSemibold
 lastPtTitle.TextSize = 11
 lastPtTitle.TextXAlignment = Enum.TextXAlignment.Left
@@ -2289,15 +2413,17 @@ goLastBtn.MouseButton1Click:Connect(function()
 	teleportToLastPoint()
 end)
 
-makeToggle(fxPage, "Hiệu ứng", 1, state.Effect_Enabled, function(val)
+makeSectionHeader(fxPage, "TỔNG QUAN & MÀU HIỆU ỨNG", 1, Color3.fromRGB(205, 155, 255))
+
+makeToggle(fxPage, "Hiệu ứng", 2, state.Effect_Enabled, function(val)
 	state.Effect_Enabled = val
 end)
 
 local styleRow = Instance.new("Frame")
 styleRow.Size = UDim2.new(1, -4, 0, 32)
-styleRow.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+styleRow.BackgroundColor3 = Color3.fromRGB(30, 31, 38)
 styleRow.BorderSizePixel = 0
-styleRow.LayoutOrder = 2
+styleRow.LayoutOrder = 3
 styleRow.Parent = fxPage
 Instance.new("UICorner", styleRow).CornerRadius = UDim.new(0, 2)
 
@@ -2306,7 +2432,7 @@ styleLbl.Size = UDim2.new(0.42, -6, 1, 0)
 styleLbl.Position = UDim2.new(0, 10, 0, 0)
 styleLbl.BackgroundTransparency = 1
 styleLbl.Text = "Kiểu hiệu ứng"
-styleLbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+styleLbl.TextColor3 = Color3.fromRGB(232, 234, 242)
 styleLbl.Font = Enum.Font.GothamSemibold
 styleLbl.TextSize = 11
 styleLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -2343,9 +2469,9 @@ end)
 
 local compRow = Instance.new("Frame")
 compRow.Size = UDim2.new(1, -4, 0, 32)
-compRow.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+compRow.BackgroundColor3 = Color3.fromRGB(30, 31, 38)
 compRow.BorderSizePixel = 0
-compRow.LayoutOrder = 3
+compRow.LayoutOrder = 4
 compRow.Parent = fxPage
 Instance.new("UICorner", compRow).CornerRadius = UDim.new(0, 2)
 
@@ -2354,7 +2480,7 @@ compLbl.Size = UDim2.new(0.42, -6, 1, 0)
 compLbl.Position = UDim2.new(0, 10, 0, 0)
 compLbl.BackgroundTransparency = 1
 compLbl.Text = "Độ cầu kỳ"
-compLbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+compLbl.TextColor3 = Color3.fromRGB(232, 234, 242)
 compLbl.Font = Enum.Font.GothamSemibold
 compLbl.TextSize = 11
 compLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -2389,57 +2515,63 @@ compBtn.MouseButton1Click:Connect(function()
 	saveData()
 end)
 
-makeToggle(fxPage, "Hiệu ứng mở cửa", 4, state.Door_Open_FX_Enabled, function(val)
+makeSpectrumPicker(fxPage, 5)
+
+makeSectionHeader(fxPage, "CHI TIẾT CỬA, CẦU & TIA SÉT", 6, Color3.fromRGB(125, 220, 255))
+
+makeToggle(fxPage, "Hiệu ứng mở cửa", 7, state.Door_Open_FX_Enabled, function(val)
 	state.Door_Open_FX_Enabled = val
 end)
 
-makeToggle(fxPage, "Hiệu ứng hình cầu", 5, state.Sphere_FX_Enabled, function(val)
+makeToggle(fxPage, "Hiệu ứng hình cầu", 8, state.Sphere_FX_Enabled, function(val)
 	state.Sphere_FX_Enabled = val
 end)
 
-makeToggle(fxPage, "Hào quang", 6, state.Aura_Enabled, function(val)
+makeToggle(fxPage, "Hào quang", 9, state.Aura_Enabled, function(val)
 	state.Aura_Enabled = val
 end)
 
-makeToggle(fxPage, "Tia nối cổng", 7, state.Bolt_Link_Enabled, function(val)
+makeToggle(fxPage, "Tia nối cổng", 10, state.Bolt_Link_Enabled, function(val)
 	state.Bolt_Link_Enabled = val
 end)
 
-makeToggle(fxPage, "Tia bắn tỏa", 8, state.Burst_FX_Enabled, function(val)
+makeToggle(fxPage, "Tia bắn tỏa", 11, state.Burst_FX_Enabled, function(val)
 	state.Burst_FX_Enabled = val
 end)
 
-makeSpectrumPicker(fxPage, 9)
-
-makeNumBox(fxPage, "Cỡ cầu ép", 10, 2, 50, CONFIG.Sphere_Size, true, function(val)
+makeNumBox(fxPage, "Cỡ cầu ép", 12, 2, 50, CONFIG.Sphere_Size, true, function(val)
 	CONFIG.Sphere_Size = val
 end)
 
-makeNumBox(fxPage, "Cường độ FX", 11, 0.2, 5, CONFIG.Effect_Intensity, true, function(val)
+makeNumBox(fxPage, "Cường độ FX", 13, 0.2, 5, CONFIG.Effect_Intensity, true, function(val)
 	CONFIG.Effect_Intensity = val
 end)
 
-makeNumBox(fxPage, "Độ nhiều FX", 12, 1, 24, CONFIG.Effect_Density, false, function(val)
+makeNumBox(fxPage, "Độ nhiều FX", 14, 1, 24, CONFIG.Effect_Density, false, function(val)
 	CONFIG.Effect_Density = val
 end)
 
-makeToggle(fxPage, "Mở rộng người gần", 13, state.Expand_Nearby, function(val)
+makeSectionHeader(fxPage, "MỞ RỘNG NGƯỜI QUANH ĐÂY", 15, Color3.fromRGB(130, 240, 165))
+
+makeToggle(fxPage, "Mở rộng người gần", 16, state.Expand_Nearby, function(val)
 	state.Expand_Nearby = val
 end)
 
-makeNumBox(fxPage, "Bán kính mở rộng", 14, 4, 150, CONFIG.Expand_Radius, false, function(val)
+makeNumBox(fxPage, "Bán kính mở rộng", 17, 4, 150, CONFIG.Expand_Radius, false, function(val)
 	CONFIG.Expand_Radius = val
 end)
 
-makeToggle(fxPage, "Âm thanh", 15, state.Sound_Enabled, function(val)
+makeSectionHeader(fxPage, "ÂM THANH & HÀNH ĐỘNG", 18, Color3.fromRGB(255, 195, 105))
+
+makeToggle(fxPage, "Âm thanh", 19, state.Sound_Enabled, function(val)
 	state.Sound_Enabled = val
 end)
 
 local sndModeRow = Instance.new("Frame")
 sndModeRow.Size = UDim2.new(1, -4, 0, 32)
-sndModeRow.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+sndModeRow.BackgroundColor3 = Color3.fromRGB(30, 31, 38)
 sndModeRow.BorderSizePixel = 0
-sndModeRow.LayoutOrder = 16
+sndModeRow.LayoutOrder = 20
 sndModeRow.Parent = fxPage
 Instance.new("UICorner", sndModeRow).CornerRadius = UDim.new(0, 2)
 
@@ -2448,7 +2580,7 @@ sndModeLbl.Size = UDim2.new(0.42, -6, 1, 0)
 sndModeLbl.Position = UDim2.new(0, 10, 0, 0)
 sndModeLbl.BackgroundTransparency = 1
 sndModeLbl.Text = "Kiểu âm thanh"
-sndModeLbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+sndModeLbl.TextColor3 = Color3.fromRGB(232, 234, 242)
 sndModeLbl.Font = Enum.Font.GothamSemibold
 sndModeLbl.TextSize = 11
 sndModeLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -2483,15 +2615,15 @@ sndModeBtn.MouseButton1Click:Connect(function()
 	saveData()
 end)
 
-makeNumBox(fxPage, "Âm lượng", 17, 0, 2, CONFIG.Sound_Volume, true, function(val)
+makeNumBox(fxPage, "Âm lượng", 21, 0, 2, CONFIG.Sound_Volume, true, function(val)
 	CONFIG.Sound_Volume = val
 end)
 
-makeNumBox(fxPage, "Cao độ âm", 18, 0.3, 3, CONFIG.Sound_Pitch, true, function(val)
+makeNumBox(fxPage, "Cao độ âm", 22, 0.3, 3, CONFIG.Sound_Pitch, true, function(val)
 	CONFIG.Sound_Pitch = val
 end)
 
-makeToggle(fxPage, "Hành động", 19, state.Action_Enabled, function(val)
+makeToggle(fxPage, "Hành động", 23, state.Action_Enabled, function(val)
 	state.Action_Enabled = val
 end)
 
