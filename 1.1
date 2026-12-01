@@ -60,6 +60,10 @@ local CONFIG = {
 	Portal_Duration = 5.0,
 	Door_Open_Time = 0.25,
 	Portal_Opacity = 0.85,
+	GateA_Off_X = 0,
+	GateA_Off_Y = 0,
+	GateB_Off_X = 0,
+	GateB_Off_Y = 0,
 	GateA_Rot_X = 0,
 	GateA_Rot_Y = 0,
 	GateA_Rot_Z = 0,
@@ -121,6 +125,10 @@ local SAVE_FILE = "MagicTPTest_Config.json"
 local hasFileIO = (typeof(writefile) == "function" and typeof(readfile) == "function" and typeof(isfile) == "function")
 local envCache = (typeof(getgenv) == "function") and getgenv() or _G
 
+local function round1(v)
+	return math.floor(v * 10 + 0.5) / 10
+end
+
 local function saveData()
 	local payload = {
 		config = {
@@ -137,6 +145,10 @@ local function saveData()
 			Portal_Duration = CONFIG.Portal_Duration,
 			Door_Open_Time = CONFIG.Door_Open_Time,
 			Portal_Opacity = CONFIG.Portal_Opacity,
+			GateA_Off_X = CONFIG.GateA_Off_X,
+			GateA_Off_Y = CONFIG.GateA_Off_Y,
+			GateB_Off_X = CONFIG.GateB_Off_X,
+			GateB_Off_Y = CONFIG.GateB_Off_Y,
 			GateA_Rot_X = CONFIG.GateA_Rot_X,
 			GateA_Rot_Y = CONFIG.GateA_Rot_Y,
 			GateA_Rot_Z = CONFIG.GateA_Rot_Z,
@@ -207,7 +219,7 @@ local function loadData()
 			CONFIG.Max_TP_Range = math.clamp(math.floor(decoded.config.Max_TP_Range + 0.5), 10, 50000)
 		end
 		if type(decoded.config.Safe_Height_Offset) == "number" then
-			CONFIG.Safe_Height_Offset = math.clamp(math.floor(decoded.config.Safe_Height_Offset * 10 + 0.5) / 10, 1, 20)
+			CONFIG.Safe_Height_Offset = math.clamp(round1(decoded.config.Safe_Height_Offset), 1, 20)
 		end
 		if type(decoded.config.Max_Map_Radius) == "number" then
 			CONFIG.Max_Map_Radius = math.clamp(math.floor(decoded.config.Max_Map_Radius + 0.5), 50, 100000)
@@ -228,10 +240,10 @@ local function loadData()
 			CONFIG.Expand_Radius = math.clamp(math.floor(decoded.config.Expand_Radius + 0.5), 4, 150)
 		end
 		if type(decoded.config.Portal_Size) == "number" then
-			CONFIG.Portal_Size = math.clamp(math.floor(decoded.config.Portal_Size * 10 + 0.5) / 10, 2, 40)
+			CONFIG.Portal_Size = math.clamp(round1(decoded.config.Portal_Size), 2, 40)
 		end
 		if type(decoded.config.Portal_Distance) == "number" then
-			CONFIG.Portal_Distance = math.clamp(math.floor(decoded.config.Portal_Distance * 10 + 0.5) / 10, 0, 100)
+			CONFIG.Portal_Distance = math.clamp(round1(decoded.config.Portal_Distance), 0, 100)
 		end
 		if type(decoded.config.Portal_Duration) == "number" then
 			CONFIG.Portal_Duration = math.clamp(math.floor(decoded.config.Portal_Duration * 100 + 0.5) / 100, 0.2, 30)
@@ -241,6 +253,18 @@ local function loadData()
 		end
 		if type(decoded.config.Portal_Opacity) == "number" then
 			CONFIG.Portal_Opacity = math.clamp(math.floor(decoded.config.Portal_Opacity * 100 + 0.5) / 100, 0.1, 1)
+		end
+		if type(decoded.config.GateA_Off_X) == "number" then
+			CONFIG.GateA_Off_X = math.clamp(round1(decoded.config.GateA_Off_X), -50, 50)
+		end
+		if type(decoded.config.GateA_Off_Y) == "number" then
+			CONFIG.GateA_Off_Y = math.clamp(round1(decoded.config.GateA_Off_Y), -50, 50)
+		end
+		if type(decoded.config.GateB_Off_X) == "number" then
+			CONFIG.GateB_Off_X = math.clamp(round1(decoded.config.GateB_Off_X), -50, 50)
+		end
+		if type(decoded.config.GateB_Off_Y) == "number" then
+			CONFIG.GateB_Off_Y = math.clamp(round1(decoded.config.GateB_Off_Y), -50, 50)
 		end
 		if type(decoded.config.GateA_Rot_X) == "number" then
 			CONFIG.GateA_Rot_X = math.clamp(math.floor(decoded.config.GateA_Rot_X + 0.5), -180, 180)
@@ -261,10 +285,10 @@ local function loadData()
 			CONFIG.GateB_Rot_Z = math.clamp(math.floor(decoded.config.GateB_Rot_Z + 0.5), -180, 180)
 		end
 		if type(decoded.config.Sphere_Size) == "number" then
-			CONFIG.Sphere_Size = math.clamp(math.floor(decoded.config.Sphere_Size * 10 + 0.5) / 10, 2, 50)
+			CONFIG.Sphere_Size = math.clamp(round1(decoded.config.Sphere_Size), 2, 50)
 		end
 		if type(decoded.config.Effect_Intensity) == "number" then
-			CONFIG.Effect_Intensity = math.clamp(math.floor(decoded.config.Effect_Intensity * 10 + 0.5) / 10, 0.2, 5)
+			CONFIG.Effect_Intensity = math.clamp(round1(decoded.config.Effect_Intensity), 0.2, 5)
 		end
 		if type(decoded.config.Effect_Density) == "number" then
 			CONFIG.Effect_Density = math.clamp(math.floor(decoded.config.Effect_Density + 0.5), 1, 24)
@@ -361,14 +385,26 @@ local function getCharAndHRP()
 	return char, hrp, hum
 end
 
-local function getHeadOrAbovePlayerPos(hrp)
+local function getHeadTopAnchorPos(hrp)
 	if not hrp then return Vector3.zero end
 	local char = hrp.Parent
 	local head = char and char:FindFirstChild("Head")
 	if head and head:IsA("BasePart") then
-		return head.Position + Vector3.new(0, head.Size.Y * 0.5 + 1.8, 0)
+		return head.Position + Vector3.new(0, head.Size.Y * 0.5 + 1.2, 0)
 	end
-	return hrp.Position + Vector3.new(0, 4.2, 0)
+	return hrp.Position + Vector3.new(0, 3.6, 0)
+end
+
+local function applyGateXYOffset(basePos, flatLook, gateTag)
+	local rightVec = flatLook:Cross(Vector3.new(0, 1, 0))
+	if rightVec.Magnitude < 0.01 then
+		rightVec = Vector3.new(1, 0, 0)
+	else
+		rightVec = rightVec.Unit
+	end
+	local offX = (gateTag == "B") and (CONFIG.GateB_Off_X or 0) or (CONFIG.GateA_Off_X or 0)
+	local offY = (gateTag == "B") and (CONFIG.GateB_Off_Y or 0) or (CONFIG.GateA_Off_Y or 0)
+	return basePos + rightVec * offX + Vector3.new(0, offY, 0)
 end
 
 local function buildWorldParams()
@@ -551,7 +587,7 @@ local function spawnAuraBurst(parent, centerPos, pal, duration, scaleMult)
 	end)
 end
 
-local function createAnimeShojiDoor(parent, initCenterCF, width, heightOrDepth, duration, pal, openDuration, followAbovePlayer, onTouchCallback)
+local function createAnimeShojiDoor(parent, initCenterCF, width, heightOrDepth, duration, pal, openDuration, compactHeadMode, onTouchCallback)
 	local partEntries = {}
 	local function addPart(shape, size, localCF, col, mat, baseAlpha)
 		local p = makeFXPart(parent, shape, size, initCenterCF * localCF, col, mat, getGateTrans(baseAlpha), duration)
@@ -561,18 +597,23 @@ local function createAnimeShojiDoor(parent, initCenterCF, width, heightOrDepth, 
 
 	local halfW = width * 0.5
 	local halfH = heightOrDepth * 0.5
-	local frameThick = math.clamp(0.2 * math.clamp(getIntensityScale(), 0.6, 1.8), 0.14, 0.38)
-	local barThick = math.clamp(0.08 * math.clamp(getIntensityScale(), 0.6, 1.6), 0.05, 0.16)
+	local frameThick = compactHeadMode and 0.11 or math.clamp(0.2 * math.clamp(getIntensityScale(), 0.6, 1.8), 0.14, 0.38)
+	local barThick = compactHeadMode and 0.05 or math.clamp(0.08 * math.clamp(getIntensityScale(), 0.6, 1.6), 0.05, 0.16)
 
-	addPart(Enum.PartType.Block, Vector3.new(width * 0.94, heightOrDepth * 0.94, 0.06), CFrame.new(0, 0, 0), pal.inner, Enum.Material.Neon, 0.48)
-	addPart(Enum.PartType.Block, Vector3.new(width * 1.06, heightOrDepth * 1.06, 0.04), CFrame.new(0, 0, -0.04), pal.outer, Enum.Material.Neon, 0.26)
+	if not compactHeadMode then
+		addPart(Enum.PartType.Block, Vector3.new(width * 0.94, heightOrDepth * 0.94, 0.06), CFrame.new(0, 0, 0), pal.inner, Enum.Material.Neon, 0.48)
+		addPart(Enum.PartType.Block, Vector3.new(width * 1.06, heightOrDepth * 1.06, 0.04), CFrame.new(0, 0, -0.04), pal.outer, Enum.Material.Neon, 0.26)
+	end
 
-	addPart(Enum.PartType.Block, Vector3.new(width + frameThick, frameThick * 1.3, frameThick * 1.3), CFrame.new(0, halfH, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
-	addPart(Enum.PartType.Block, Vector3.new(width + frameThick, frameThick * 1.3, frameThick * 1.3), CFrame.new(0, -halfH, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
-	addPart(Enum.PartType.Block, Vector3.new(frameThick * 1.3, heightOrDepth + frameThick, frameThick * 1.3), CFrame.new(-halfW, 0, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
-	addPart(Enum.PartType.Block, Vector3.new(frameThick * 1.3, heightOrDepth + frameThick, frameThick * 1.3), CFrame.new(halfW, 0, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
+	addPart(Enum.PartType.Block, Vector3.new(width + frameThick, frameThick * 1.2, frameThick * 1.2), CFrame.new(0, halfH, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
+	addPart(Enum.PartType.Block, Vector3.new(width + frameThick, frameThick * 1.2, frameThick * 1.2), CFrame.new(0, -halfH, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
+	addPart(Enum.PartType.Block, Vector3.new(frameThick * 1.2, heightOrDepth + frameThick, frameThick * 1.2), CFrame.new(-halfW, 0, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
+	addPart(Enum.PartType.Block, Vector3.new(frameThick * 1.2, heightOrDepth + frameThick, frameThick * 1.2), CFrame.new(halfW, 0, 0), pal.wood, Enum.Material.SmoothPlastic, 0.92)
 
-	local trimGlow = addPart(Enum.PartType.Block, Vector3.new(width + frameThick * 1.8, heightOrDepth + frameThick * 1.8, 0.05), CFrame.new(0, 0, 0.02), pal.accent, Enum.Material.Neon, 0.66)
+	local trimGlow = nil
+	if not compactHeadMode then
+		trimGlow = addPart(Enum.PartType.Block, Vector3.new(width + frameThick * 1.8, heightOrDepth + frameThick * 1.8, 0.05), CFrame.new(0, 0, 0.02), pal.accent, Enum.Material.Neon, 0.66)
+	end
 
 	local leafW = halfW * 0.96
 	local leafH = heightOrDepth * 0.92
@@ -583,32 +624,33 @@ local function createAnimeShojiDoor(parent, initCenterCF, width, heightOrDepth, 
 		local sign = isLeft and -1 or 1
 		local baseX = sign * (halfW * 0.48)
 		local group = {}
-		local screen = addPart(Enum.PartType.Block, Vector3.new(leafW, leafH, 0.07), CFrame.new(baseX, 0, 0.05), pal.inner, Enum.Material.Neon, 0.58)
-		local borderL = addPart(Enum.PartType.Block, Vector3.new(barThick * 1.2, leafH, barThick * 1.4), CFrame.new(baseX - leafW * 0.5, 0, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.9)
-		local borderR = addPart(Enum.PartType.Block, Vector3.new(barThick * 1.2, leafH, barThick * 1.4), CFrame.new(baseX + leafW * 0.5, 0, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.9)
-		local borderT = addPart(Enum.PartType.Block, Vector3.new(leafW, barThick * 1.2, barThick * 1.4), CFrame.new(baseX, leafH * 0.5, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.9)
-		local borderB = addPart(Enum.PartType.Block, Vector3.new(leafW, barThick * 1.2, barThick * 1.4), CFrame.new(baseX, -leafH * 0.5, 0.08), pal.wood, Enum.Material.SmoothPlastic, 0.9)
-		table.insert(group, { part = screen, offset = Vector3.new(baseX, 0, 0.05), rot = CFrame.new() })
-		table.insert(group, { part = borderL, offset = Vector3.new(baseX - leafW * 0.5, 0, 0.08), rot = CFrame.new() })
-		table.insert(group, { part = borderR, offset = Vector3.new(baseX + leafW * 0.5, 0, 0.08), rot = CFrame.new() })
-		table.insert(group, { part = borderT, offset = Vector3.new(baseX, leafH * 0.5, 0.08), rot = CFrame.new() })
-		table.insert(group, { part = borderB, offset = Vector3.new(baseX, -leafH * 0.5, 0.08), rot = CFrame.new() })
+		local screenAlpha = compactHeadMode and 0.28 or 0.58
+		local screen = addPart(Enum.PartType.Block, Vector3.new(leafW, leafH, 0.05), CFrame.new(baseX, 0, 0.04), pal.inner, Enum.Material.Neon, screenAlpha)
+		local borderL = addPart(Enum.PartType.Block, Vector3.new(barThick * 1.15, leafH, barThick * 1.25), CFrame.new(baseX - leafW * 0.5, 0, 0.06), pal.wood, Enum.Material.SmoothPlastic, 0.9)
+		local borderR = addPart(Enum.PartType.Block, Vector3.new(barThick * 1.15, leafH, barThick * 1.25), CFrame.new(baseX + leafW * 0.5, 0, 0.06), pal.wood, Enum.Material.SmoothPlastic, 0.9)
+		local borderT = addPart(Enum.PartType.Block, Vector3.new(leafW, barThick * 1.15, barThick * 1.25), CFrame.new(baseX, leafH * 0.5, 0.06), pal.wood, Enum.Material.SmoothPlastic, 0.9)
+		local borderB = addPart(Enum.PartType.Block, Vector3.new(leafW, barThick * 1.15, barThick * 1.25), CFrame.new(baseX, -leafH * 0.5, 0.06), pal.wood, Enum.Material.SmoothPlastic, 0.9)
+		table.insert(group, { part = screen, offset = Vector3.new(baseX, 0, 0.04), rot = CFrame.new() })
+		table.insert(group, { part = borderL, offset = Vector3.new(baseX - leafW * 0.5, 0, 0.06), rot = CFrame.new() })
+		table.insert(group, { part = borderR, offset = Vector3.new(baseX + leafW * 0.5, 0, 0.06), rot = CFrame.new() })
+		table.insert(group, { part = borderT, offset = Vector3.new(baseX, leafH * 0.5, 0.06), rot = CFrame.new() })
+		table.insert(group, { part = borderB, offset = Vector3.new(baseX, -leafH * 0.5, 0.06), rot = CFrame.new() })
 
-		local rows = (state.Complexity == "MINIMAL") and 2 or ((state.Complexity == "ELABORATE") and 5 or 3)
-		local cols = (state.Complexity == "MINIMAL") and 1 or ((state.Complexity == "ELABORATE") and 3 or 2)
+		local rows = compactHeadMode and 2 or ((state.Complexity == "MINIMAL") and 2 or ((state.Complexity == "ELABORATE") and 5 or 3))
+		local cols = compactHeadMode and 1 or ((state.Complexity == "MINIMAL") and 1 or ((state.Complexity == "ELABORATE") and 3 or 2))
 
 		for r = 1, rows - 1 do
 			local yOff = -leafH * 0.5 + (leafH / rows) * r
-			local bar = addPart(Enum.PartType.Block, Vector3.new(leafW * 0.96, barThick, barThick), CFrame.new(baseX, yOff, 0.09), pal.wood, Enum.Material.SmoothPlastic, 0.86)
-			table.insert(group, { part = bar, offset = Vector3.new(baseX, yOff, 0.09), rot = CFrame.new() })
+			local bar = addPart(Enum.PartType.Block, Vector3.new(leafW * 0.96, barThick, barThick), CFrame.new(baseX, yOff, 0.07), pal.wood, Enum.Material.SmoothPlastic, 0.86)
+			table.insert(group, { part = bar, offset = Vector3.new(baseX, yOff, 0.07), rot = CFrame.new() })
 		end
 		for c = 1, cols - 1 do
 			local xOff = -leafW * 0.5 + (leafW / cols) * c
-			local bar = addPart(Enum.PartType.Block, Vector3.new(barThick, leafH * 0.96, barThick), CFrame.new(baseX + xOff, 0, 0.09), pal.wood, Enum.Material.SmoothPlastic, 0.86)
-			table.insert(group, { part = bar, offset = Vector3.new(baseX + xOff, 0, 0.09), rot = CFrame.new() })
+			local bar = addPart(Enum.PartType.Block, Vector3.new(barThick, leafH * 0.96, barThick), CFrame.new(baseX + xOff, 0, 0.07), pal.wood, Enum.Material.SmoothPlastic, 0.86)
+			table.insert(group, { part = bar, offset = Vector3.new(baseX + xOff, 0, 0.07), rot = CFrame.new() })
 		end
 
-		if state.Complexity == "ELABORATE" then
+		if not compactHeadMode and state.Complexity == "ELABORATE" then
 			local diagLen = math.sqrt(leafW * leafW + leafH * leafH) * 0.42
 			local diag1 = addPart(Enum.PartType.Block, Vector3.new(barThick * 0.85, diagLen, barThick * 0.85), CFrame.new(baseX, 0, 0.1) * CFrame.Angles(0, 0, math.rad(45)), pal.outer, Enum.Material.Neon, 0.68)
 			local diag2 = addPart(Enum.PartType.Block, Vector3.new(barThick * 0.85, diagLen, barThick * 0.85), CFrame.new(baseX, 0, 0.1) * CFrame.Angles(0, 0, math.rad(-45)), pal.outer, Enum.Material.Neon, 0.68)
@@ -624,7 +666,7 @@ local function createAnimeShojiDoor(parent, initCenterCF, width, heightOrDepth, 
 	rightLeafParts = makeLeafGroup(false)
 
 	local openAnimTime = math.clamp(openDuration or CONFIG.Door_Open_Time or 0.25, 0.05, math.max(0.05, duration * 0.85))
-	local slideShift = halfW * 0.68
+	local slideShift = halfW * 0.65
 	local currentCenterCF = initCenterCF
 	local openProgress = state.Door_Open_FX_Enabled and 0 or 1
 	local fadeFactor = 1
@@ -633,7 +675,7 @@ local function createAnimeShojiDoor(parent, initCenterCF, width, heightOrDepth, 
 	if onTouchCallback then
 		hitbox = Instance.new("Part")
 		hitbox.Name = "MagicTPGateTouch"
-		hitbox.Size = Vector3.new(math.max(3.6, width * 0.96), math.max(3.6, heightOrDepth * 0.96), 3.0)
+		hitbox.Size = Vector3.new(math.max(2.6, width * 0.96), math.max(2.6, heightOrDepth * 0.96), 2.5)
 		hitbox.CFrame = currentCenterCF
 		hitbox.Anchored = true
 		hitbox.CanCollide = false
@@ -692,17 +734,6 @@ local function createAnimeShojiDoor(parent, initCenterCF, width, heightOrDepth, 
 			return
 		end
 
-		if followAbovePlayer then
-			local _, hrp = getCharAndHRP()
-			if hrp then
-				local abovePos = getHeadOrAbovePlayerPos(hrp)
-				local flatLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
-				if flatLook.Magnitude < 0.01 then flatLook = Vector3.new(0, 0, -1) else flatLook = flatLook.Unit end
-				local orient = CFrame.lookAt(Vector3.zero, flatLook) * CFrame.Angles(math.rad(90), 0, 0) * getGateRotCF("B")
-				currentCenterCF = CFrame.new(abovePos) * orient.Rotation
-			end
-		end
-
 		if state.Door_Open_FX_Enabled then
 			local rawOpen = math.clamp(elapsed / openAnimTime, 0, 1)
 			local eased = 1 - ((1 - rawOpen) ^ 4)
@@ -746,14 +777,16 @@ local function createAnimeShojiDoor(parent, initCenterCF, width, heightOrDepth, 
 	}
 end
 
-local function createHorizontalGate(parent, centerPos, flatLook, width, depth, duration, pal, openDuration, gateTag, followAbovePlayer, onTouchCallback)
+local function createHorizontalGate(parent, centerPos, flatLook, width, depth, duration, pal, openDuration, gateTag, compactHeadMode, onTouchCallback)
+	local finalPos = applyGateXYOffset(centerPos, flatLook, gateTag)
 	local orient = CFrame.lookAt(Vector3.zero, flatLook) * CFrame.Angles(math.rad(90), 0, 0) * getGateRotCF(gateTag)
-	local cf = CFrame.new(centerPos) * orient.Rotation
-	return createAnimeShojiDoor(parent, cf, width, depth, duration, pal, openDuration, followAbovePlayer, onTouchCallback)
+	local cf = CFrame.new(finalPos) * orient.Rotation
+	return createAnimeShojiDoor(parent, cf, width, depth, duration, pal, openDuration, compactHeadMode, onTouchCallback)
 end
 
 local function createVerticalGate(parent, centerPos, flatLook, width, height, duration, pal, openDuration, gateTag, onTouchCallback)
-	local cf = CFrame.lookAt(centerPos, centerPos + flatLook) * getGateRotCF(gateTag)
+	local finalPos = applyGateXYOffset(centerPos, flatLook, gateTag)
+	local cf = CFrame.lookAt(finalPos, finalPos + flatLook) * getGateRotCF(gateTag)
 	return createAnimeShojiDoor(parent, cf, width, height, duration, pal, openDuration, false, onTouchCallback)
 end
 local function getCharacterOuterRadiusAndPoint(char, centerPos)
@@ -1322,11 +1355,12 @@ local function spawnGatesForOriginAndDest(fxFolder, originPos, destPos, flatLook
 	local backDepth = math.max(3.5, gateDist + 2.5)
 	local w = math.clamp(CONFIG.Portal_Size * 0.85, 2.8, 28)
 	local h = math.clamp(CONFIG.Portal_Size, 3.2, 30)
+	local headGateSize = math.clamp(CONFIG.Portal_Size * 0.42, 1.8, 6.5)
 	local doorOpenSec = getDoorOpenDuration()
 
 	if state.Horizontal_Gate_Enabled then
 		local gateAPos = originPos + flatLook * math.max(2.2, gateDist) - Vector3.new(0, 2.55, 0)
-		local gateBAbovePos = getHeadOrAbovePlayerPos(hrp)
+		local gateBAbovePos = getHeadTopAnchorPos(hrp)
 		local gA = createHorizontalGate(fxFolder, gateAPos, flatLook, w, w, duration, pal, doorOpenSec, "A", false, function()
 			if canRelayNow() then
 				activeChargeToken += 1
@@ -1334,7 +1368,7 @@ local function spawnGatesForOriginAndDest(fxFolder, originPos, destPos, flatLook
 				commitTeleportDestination(destPos, flatLook, pal, fxFolder)
 			end
 		end)
-		local gB = createHorizontalGate(fxFolder, gateBAbovePos, flatLook, w, w, duration, pal, doorOpenSec, "B", true, function()
+		local gB = createHorizontalGate(fxFolder, gateBAbovePos, flatLook, headGateSize, headGateSize, duration, pal, doorOpenSec, "B", true, function()
 			if canRelayNow() then
 				activeChargeToken += 1
 				isChargingTP = false
@@ -1916,6 +1950,149 @@ local function makeNumBox(parent, text, order, minVal, maxVal, initVal, allowDec
 	end)
 end
 
+local function makeGateXYMoveBar(parent, order, titleText, keyX, keyY, badgeCol)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 58)
+	row.BackgroundColor3 = Color3.fromRGB(30, 31, 38)
+	row.BorderSizePixel = 0
+	row.LayoutOrder = order
+	row.Parent = parent
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 2)
+
+	local headLbl = Instance.new("TextLabel")
+	headLbl.Size = UDim2.new(1, -16, 0, 15)
+	headLbl.Position = UDim2.new(0, 10, 0, 3)
+	headLbl.BackgroundTransparency = 1
+	headLbl.Text = titleText
+	headLbl.TextColor3 = badgeCol or Color3.fromRGB(235, 240, 250)
+	headLbl.Font = Enum.Font.GothamBold
+	headLbl.TextSize = 10
+	headLbl.TextXAlignment = Enum.TextXAlignment.Left
+	headLbl.Parent = row
+
+	local axes = {
+		{ key = keyX, label = "X", y = 21, col = Color3.fromRGB(255, 120, 120) },
+		{ key = keyY, label = "Y", y = 39, col = Color3.fromRGB(120, 245, 145) }
+	}
+
+	for _, ax in ipairs(axes) do
+		local axLbl = Instance.new("TextLabel")
+		axLbl.Size = UDim2.new(0, 14, 0, 14)
+		axLbl.Position = UDim2.new(0, 10, 0, ax.y)
+		axLbl.BackgroundTransparency = 1
+		axLbl.Text = ax.label
+		axLbl.TextColor3 = ax.col
+		axLbl.Font = Enum.Font.GothamBlack
+		axLbl.TextSize = 10
+		axLbl.Parent = row
+
+		local valBox = Instance.new("TextBox")
+		valBox.Size = UDim2.new(0, 42, 0, 15)
+		valBox.Position = UDim2.new(1, -50, 0, ax.y - 0.5)
+		valBox.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
+		valBox.Text = tostring(round1(CONFIG[ax.key] or 0))
+		valBox.TextColor3 = ax.col
+		valBox.Font = Enum.Font.GothamBold
+		valBox.TextSize = 10
+		valBox.ClearTextOnFocus = true
+		valBox.Parent = row
+		Instance.new("UICorner", valBox).CornerRadius = UDim.new(0, 2)
+
+		local track = Instance.new("TextButton")
+		track.Size = UDim2.new(1, -86, 0, 8)
+		track.Position = UDim2.new(0, 26, 0, ax.y + 3)
+		track.BackgroundColor3 = Color3.fromRGB(45, 48, 58)
+		track.Text = ""
+		track.AutoButtonColor = false
+		track.BorderSizePixel = 0
+		track.Parent = row
+		Instance.new("UICorner", track).CornerRadius = UDim.new(0, 2)
+
+		local knob = Instance.new("Frame")
+		knob.Size = UDim2.new(0, 8, 1, 4)
+		knob.BackgroundColor3 = ax.col
+		knob.BorderSizePixel = 0
+		knob.Parent = track
+		Instance.new("UICorner", knob).CornerRadius = UDim.new(0, 2)
+
+		local isTyping = false
+		local dragging = false
+
+		local function syncVisual()
+			local v = math.clamp(round1(CONFIG[ax.key] or 0), -50, 50)
+			if not isTyping then
+				valBox.Text = tostring(v)
+			end
+			local tw = math.max(1, track.AbsoluteSize.X)
+			local norm = (v + 50) / 100
+			knob.Position = UDim2.fromOffset(math.clamp(norm * tw - 4, 0, math.max(0, tw - 8)), -2)
+		end
+
+		task.defer(syncVisual)
+		track:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncVisual)
+
+		local function setOffsetFromX(px)
+			local tw = math.max(1, track.AbsoluteSize.X)
+			local rel = math.clamp((px - track.AbsolutePosition.X) / tw, 0, 1)
+			local offVal = math.clamp(round1(rel * 100 - 50), -50, 50)
+			CONFIG[ax.key] = offVal
+			syncVisual()
+		end
+
+		track.InputBegan:Connect(function(inp)
+			if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				setOffsetFromX(inp.Position.X)
+			end
+		end)
+
+		UserInputService.InputChanged:Connect(function(inp)
+			if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+				setOffsetFromX(inp.Position.X)
+			end
+		end)
+
+		UserInputService.InputEnded:Connect(function(inp)
+			if dragging and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+				dragging = false
+				saveData()
+			end
+		end)
+
+		valBox.Focused:Connect(function()
+			isTyping = true
+		end)
+
+		valBox:GetPropertyChangedSignal("Text"):Connect(function()
+			if not isTyping then return end
+			local cleaned = valBox.Text:gsub("[^%d%.%-]", "")
+			if cleaned ~= valBox.Text then
+				valBox.Text = cleaned
+				return
+			end
+			if cleaned == "-" or cleaned == "." or cleaned == "-." then return end
+			local n = tonumber(cleaned)
+			if n then
+				CONFIG[ax.key] = math.clamp(round1(n), -50, 50)
+				local tw = math.max(1, track.AbsoluteSize.X)
+				local norm = (CONFIG[ax.key] + 50) / 100
+				knob.Position = UDim2.fromOffset(math.clamp(norm * tw - 4, 0, math.max(0, tw - 8)), -2)
+				saveData()
+			end
+		end)
+
+		valBox.FocusLost:Connect(function()
+			isTyping = false
+			local n = tonumber(valBox.Text)
+			if n then
+				CONFIG[ax.key] = math.clamp(round1(n), -50, 50)
+			end
+			syncVisual()
+			saveData()
+		end)
+	end
+end
+
 local function makeSingleGateXYZBar(parent, order, titleText, keyX, keyY, keyZ, badgeCol)
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, -4, 0, 78)
@@ -2347,10 +2524,15 @@ makeNumBox(pageGate, "Thời gian cổng", 11, 0.2, 30, CONFIG.Portal_Duration, 
 	CONFIG.Portal_Duration = val
 end)
 
-makeSectionHeader(pageGate, "GÓC XOAY RIÊNG TỪNG CỔNG", 12, Color3.fromRGB(165, 240, 165))
+makeSectionHeader(pageGate, "KÉO VỊ TRÍ X/Y (SANG NGANG & LÊN CAO)", 12, Color3.fromRGB(255, 215, 125))
 
-makeSingleGateXYZBar(pageGate, 13, "Góc xoay riêng CỔNG A (-180 đến 180)", "GateA_Rot_X", "GateA_Rot_Y", "GateA_Rot_Z", Color3.fromRGB(130, 225, 255))
-makeSingleGateXYZBar(pageGate, 14, "Góc xoay riêng CỔNG B (-180 đến 180)", "GateB_Rot_X", "GateB_Rot_Y", "GateB_Rot_Z", Color3.fromRGB(255, 185, 115))
+makeGateXYMoveBar(pageGate, 13, "Kéo vị trí X/Y CỔNG A (-50 đến 50)", "GateA_Off_X", "GateA_Off_Y", Color3.fromRGB(130, 225, 255))
+makeGateXYMoveBar(pageGate, 14, "Kéo vị trí X/Y CỔNG B (-50 đến 50)", "GateB_Off_X", "GateB_Off_Y", Color3.fromRGB(255, 185, 115))
+
+makeSectionHeader(pageGate, "GÓC XOAY RIÊNG TỪNG CỔNG", 15, Color3.fromRGB(165, 240, 165))
+
+makeSingleGateXYZBar(pageGate, 16, "Góc xoay riêng CỔNG A (-180 đến 180)", "GateA_Rot_X", "GateA_Rot_Y", "GateA_Rot_Z", Color3.fromRGB(130, 225, 255))
+makeSingleGateXYZBar(pageGate, 17, "Góc xoay riêng CỔNG B (-180 đến 180)", "GateB_Rot_X", "GateB_Rot_Y", "GateB_Rot_Z", Color3.fromRGB(255, 185, 115))
 
 makeSectionHeader(pagePoint, "PHẠM VI & BIÊN BẢN ĐỒ", 1, Color3.fromRGB(130, 220, 255))
 
