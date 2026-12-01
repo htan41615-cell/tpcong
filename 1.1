@@ -58,9 +58,12 @@ local CONFIG = {
 	Portal_Size = 6.5,
 	Portal_Distance = 4.5,
 	Portal_Duration = 5.0,
-	Gate_Rot_X = 0,
-	Gate_Rot_Y = 0,
-	Gate_Rot_Z = 0,
+	GateA_Rot_X = 0,
+	GateA_Rot_Y = 0,
+	GateA_Rot_Z = 0,
+	GateB_Rot_X = 0,
+	GateB_Rot_Y = 0,
+	GateB_Rot_Z = 0,
 	Sphere_Size = 9.0,
 	Effect_Intensity = 1.0,
 	Effect_Density = 6,
@@ -130,9 +133,12 @@ local function saveData()
 			Portal_Size = CONFIG.Portal_Size,
 			Portal_Distance = CONFIG.Portal_Distance,
 			Portal_Duration = CONFIG.Portal_Duration,
-			Gate_Rot_X = CONFIG.Gate_Rot_X,
-			Gate_Rot_Y = CONFIG.Gate_Rot_Y,
-			Gate_Rot_Z = CONFIG.Gate_Rot_Z,
+			GateA_Rot_X = CONFIG.GateA_Rot_X,
+			GateA_Rot_Y = CONFIG.GateA_Rot_Y,
+			GateA_Rot_Z = CONFIG.GateA_Rot_Z,
+			GateB_Rot_X = CONFIG.GateB_Rot_X,
+			GateB_Rot_Y = CONFIG.GateB_Rot_Y,
+			GateB_Rot_Z = CONFIG.GateB_Rot_Z,
 			Sphere_Size = CONFIG.Sphere_Size,
 			Effect_Intensity = CONFIG.Effect_Intensity,
 			Effect_Density = CONFIG.Effect_Density,
@@ -226,14 +232,23 @@ local function loadData()
 		if type(decoded.config.Portal_Duration) == "number" then
 			CONFIG.Portal_Duration = math.clamp(math.floor(decoded.config.Portal_Duration * 100 + 0.5) / 100, 0.2, 30)
 		end
-		if type(decoded.config.Gate_Rot_X) == "number" then
-			CONFIG.Gate_Rot_X = math.clamp(math.floor(decoded.config.Gate_Rot_X + 0.5), -180, 180)
+		if type(decoded.config.GateA_Rot_X) == "number" then
+			CONFIG.GateA_Rot_X = math.clamp(math.floor(decoded.config.GateA_Rot_X + 0.5), -180, 180)
 		end
-		if type(decoded.config.Gate_Rot_Y) == "number" then
-			CONFIG.Gate_Rot_Y = math.clamp(math.floor(decoded.config.Gate_Rot_Y + 0.5), -180, 180)
+		if type(decoded.config.GateA_Rot_Y) == "number" then
+			CONFIG.GateA_Rot_Y = math.clamp(math.floor(decoded.config.GateA_Rot_Y + 0.5), -180, 180)
 		end
-		if type(decoded.config.Gate_Rot_Z) == "number" then
-			CONFIG.Gate_Rot_Z = math.clamp(math.floor(decoded.config.Gate_Rot_Z + 0.5), -180, 180)
+		if type(decoded.config.GateA_Rot_Z) == "number" then
+			CONFIG.GateA_Rot_Z = math.clamp(math.floor(decoded.config.GateA_Rot_Z + 0.5), -180, 180)
+		end
+		if type(decoded.config.GateB_Rot_X) == "number" then
+			CONFIG.GateB_Rot_X = math.clamp(math.floor(decoded.config.GateB_Rot_X + 0.5), -180, 180)
+		end
+		if type(decoded.config.GateB_Rot_Y) == "number" then
+			CONFIG.GateB_Rot_Y = math.clamp(math.floor(decoded.config.GateB_Rot_Y + 0.5), -180, 180)
+		end
+		if type(decoded.config.GateB_Rot_Z) == "number" then
+			CONFIG.GateB_Rot_Z = math.clamp(math.floor(decoded.config.GateB_Rot_Z + 0.5), -180, 180)
 		end
 		if type(decoded.config.Sphere_Size) == "number" then
 			CONFIG.Sphere_Size = math.clamp(math.floor(decoded.config.Sphere_Size * 10 + 0.5) / 10, 2, 50)
@@ -388,11 +403,18 @@ local function getDensityCount()
 	return math.clamp(math.floor(CONFIG.Effect_Density * getComplexityFactor() + 0.5), 1, 30)
 end
 
-local function getCustomGateRotCF()
+local function getGateRotCF(gateTag)
+	if gateTag == "B" then
+		return CFrame.Angles(
+			math.rad(CONFIG.GateB_Rot_X or 0),
+			math.rad(CONFIG.GateB_Rot_Y or 0),
+			math.rad(CONFIG.GateB_Rot_Z or 0)
+		)
+	end
 	return CFrame.Angles(
-		math.rad(CONFIG.Gate_Rot_X or 0),
-		math.rad(CONFIG.Gate_Rot_Y or 0),
-		math.rad(CONFIG.Gate_Rot_Z or 0)
+		math.rad(CONFIG.GateA_Rot_X or 0),
+		math.rad(CONFIG.GateA_Rot_Y or 0),
+		math.rad(CONFIG.GateA_Rot_Z or 0)
 	)
 end
 
@@ -658,14 +680,14 @@ local function createAnimeShojiDoor(parent, centerCF, width, heightOrDepth, dura
 	}
 end
 
-local function createHorizontalGate(parent, centerPos, flatLook, width, depth, duration, pal, openDuration, onTouchCallback)
-	local orient = CFrame.lookAt(Vector3.zero, flatLook) * CFrame.Angles(math.rad(90), 0, 0) * getCustomGateRotCF()
+local function createHorizontalGate(parent, centerPos, flatLook, width, depth, duration, pal, openDuration, gateTag, onTouchCallback)
+	local orient = CFrame.lookAt(Vector3.zero, flatLook) * CFrame.Angles(math.rad(90), 0, 0) * getGateRotCF(gateTag)
 	local cf = CFrame.new(centerPos) * orient.Rotation
 	return createAnimeShojiDoor(parent, cf, width, depth, duration, pal, openDuration, onTouchCallback)
 end
 
-local function createVerticalGate(parent, centerPos, flatLook, width, height, duration, pal, openDuration, onTouchCallback)
-	local cf = CFrame.lookAt(centerPos, centerPos + flatLook) * getCustomGateRotCF()
+local function createVerticalGate(parent, centerPos, flatLook, width, height, duration, pal, openDuration, gateTag, onTouchCallback)
+	local cf = CFrame.lookAt(centerPos, centerPos + flatLook) * getGateRotCF(gateTag)
 	return createAnimeShojiDoor(parent, cf, width, height, duration, pal, openDuration, onTouchCallback)
 end
 local function getCharacterOuterRadiusAndPoint(char, centerPos)
@@ -1227,20 +1249,21 @@ local function spawnGatesForOriginAndDest(fxFolder, originPos, destPos, flatLook
 	local gates = {}
 	local gateDist = getGateDistOffset()
 	local backDepth = math.max(3.5, gateDist + 2.5)
+	local upHeight = math.max(5.5, gateDist + 4.5)
 	local w = math.clamp(CONFIG.Portal_Size * 0.85, 2.8, 28)
 	local h = math.clamp(CONFIG.Portal_Size, 3.2, 30)
 
 	if state.Horizontal_Gate_Enabled then
 		local gateAPos = originPos + flatLook * math.max(2.2, gateDist) - Vector3.new(0, 2.55, 0)
-		local gateBPos = destPos - flatLook * backDepth - Vector3.new(0, 2.55, 0)
-		local gA = createHorizontalGate(fxFolder, gateAPos, flatLook, w, w, duration, pal, openDuration, function()
+		local gateBPos = destPos + Vector3.new(0, upHeight, 0)
+		local gA = createHorizontalGate(fxFolder, gateAPos, flatLook, w, w, duration, pal, openDuration, "A", function()
 			if canRelayNow() then
 				activeChargeToken += 1
 				isChargingTP = false
 				commitTeleportDestination(destPos, flatLook, pal, fxFolder)
 			end
 		end)
-		local gB = createHorizontalGate(fxFolder, gateBPos, -flatLook, w, w, duration, pal, openDuration, function()
+		local gB = createHorizontalGate(fxFolder, gateBPos, flatLook, w, w, duration, pal, openDuration, "B", function()
 			if canRelayNow() then
 				activeChargeToken += 1
 				isChargingTP = false
@@ -1254,14 +1277,14 @@ local function spawnGatesForOriginAndDest(fxFolder, originPos, destPos, flatLook
 	if state.Vertical_Gate_Enabled then
 		local vGateAPos = originPos + flatLook * math.max(2.6, gateDist)
 		local vGateBPos = destPos - flatLook * backDepth
-		local gV1 = createVerticalGate(fxFolder, vGateAPos, flatLook, w * 0.78, h, duration, pal, openDuration, function()
+		local gV1 = createVerticalGate(fxFolder, vGateAPos, flatLook, w * 0.78, h, duration, pal, openDuration, "A", function()
 			if canRelayNow() then
 				activeChargeToken += 1
 				isChargingTP = false
 				commitTeleportDestination(destPos, flatLook, pal, fxFolder)
 			end
 		end)
-		local gV2 = createVerticalGate(fxFolder, vGateBPos, -flatLook, w * 0.78, h, duration, pal, openDuration, function()
+		local gV2 = createVerticalGate(fxFolder, vGateBPos, -flatLook, w * 0.78, h, duration, pal, openDuration, "B", function()
 			if canRelayNow() then
 				activeChargeToken += 1
 				isChargingTP = false
@@ -1439,7 +1462,7 @@ iconStroke.Color = Color3.fromRGB(70, 130, 180)
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "TPMenu"
-mainFrame.Size = UDim2.new(0, 316, 0, 276)
+mainFrame.Size = UDim2.new(0, 320, 0, 286)
 mainFrame.Position = UDim2.new(0.22, 0, 0.16, 0)
 mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
 mainFrame.BorderSizePixel = 0
@@ -1463,8 +1486,8 @@ task.defer(function()
 		)
 	end
 	if uiPos.MenuX and uiPos.MenuY then
-		local mw = mainFrame.AbsoluteSize.X > 0 and mainFrame.AbsoluteSize.X or 316
-		local mh = mainFrame.AbsoluteSize.Y > 0 and mainFrame.AbsoluteSize.Y or 276
+		local mw = mainFrame.AbsoluteSize.X > 0 and mainFrame.AbsoluteSize.X or 320
+		local mh = mainFrame.AbsoluteSize.Y > 0 and mainFrame.AbsoluteSize.Y or 286
 		mainFrame.Position = UDim2.fromOffset(
 			math.clamp(uiPos.MenuX, 0, math.max(0, vp.X - mw)),
 			math.clamp(uiPos.MenuY, 0, math.max(0, vp.Y - mh))
@@ -1536,7 +1559,7 @@ tabMainBtn.Size = UDim2.new(0.5, -2, 1, -4)
 tabMainBtn.Position = UDim2.new(0, 2, 0, 2)
 tabMainBtn.Font = Enum.Font.GothamBold
 tabMainBtn.TextSize = 11
-tabMainBtn.Text = "Cài đặt TP"
+tabMainBtn.Text = "Dịch chuyển"
 tabMainBtn.Parent = tabBar
 Instance.new("UICorner", tabMainBtn).CornerRadius = UDim.new(0, 2)
 
@@ -1549,10 +1572,27 @@ tabFxBtn.Text = "Hiệu ứng"
 tabFxBtn.Parent = tabBar
 Instance.new("UICorner", tabFxBtn).CornerRadius = UDim.new(0, 2)
 
-local function makePage()
+local subTabBar = Instance.new("Frame")
+subTabBar.Size = UDim2.new(1, -12, 0, 22)
+subTabBar.Position = UDim2.new(0, 6, 0, 60)
+subTabBar.BackgroundColor3 = Color3.fromRGB(23, 24, 30)
+subTabBar.BorderSizePixel = 0
+subTabBar.Parent = mainFrame
+Instance.new("UICorner", subTabBar).CornerRadius = UDim.new(0, 2)
+
+local subTabs = {
+	{ key = "BASIC", text = "Cơ bản" },
+	{ key = "DELAY", text = "Delay A/B" },
+	{ key = "GATE", text = "Cổng A/B" },
+	{ key = "POINT", text = "Điểm TP" }
+}
+local subTabButtons = {}
+local subTabPages = {}
+
+local function makeSubPage(topY, hOffset)
 	local pg = Instance.new("ScrollingFrame")
-	pg.Size = UDim2.new(1, -12, 1, -62)
-	pg.Position = UDim2.new(0, 6, 0, 58)
+	pg.Size = UDim2.new(1, -12, 1, hOffset)
+	pg.Position = UDim2.new(0, 6, 0, topY)
 	pg.BackgroundTransparency = 1
 	pg.ScrollBarThickness = 3
 	pg.CanvasSize = UDim2.new(0, 0, 0, 0)
@@ -1566,29 +1606,82 @@ local function makePage()
 	return pg
 end
 
-local mainPage = makePage()
-local fxPage = makePage()
+for i, st in ipairs(subTabs) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0.25, -2, 1, -4)
+	b.Position = UDim2.new((i - 1) * 0.25, 1, 0, 2)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 10
+	b.Text = st.text
+	b.Parent = subTabBar
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 2)
+	subTabButtons[st.key] = b
+
+	local page = makeSubPage(86, -92)
+	page.Visible = false
+	subTabPages[st.key] = page
+end
+
+local fxPage = makeSubPage(60, -66)
 fxPage.Visible = false
 
-local function setTab(isFx)
-	mainPage.Visible = not isFx
-	fxPage.Visible = isFx
-	if isFx then
+local activeSubKey = "BASIC"
+local isFxActive = false
+
+local function refreshTabView()
+	subTabBar.Visible = not isFxActive
+	fxPage.Visible = isFxActive
+	if isFxActive then
 		tabFxBtn.BackgroundColor3 = Color3.fromRGB(45, 72, 105)
 		tabFxBtn.TextColor3 = Color3.fromRGB(165, 230, 255)
 		tabMainBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 40)
 		tabMainBtn.TextColor3 = Color3.fromRGB(185, 185, 200)
+		for _, pg in pairs(subTabPages) do
+			pg.Visible = false
+		end
 	else
 		tabMainBtn.BackgroundColor3 = Color3.fromRGB(45, 72, 105)
 		tabMainBtn.TextColor3 = Color3.fromRGB(165, 230, 255)
 		tabFxBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 40)
 		tabFxBtn.TextColor3 = Color3.fromRGB(185, 185, 200)
+		for k, pg in pairs(subTabPages) do
+			pg.Visible = (k == activeSubKey)
+		end
+		for k, btn in pairs(subTabButtons) do
+			if k == activeSubKey then
+				btn.BackgroundColor3 = Color3.fromRGB(52, 84, 118)
+				btn.TextColor3 = Color3.fromRGB(175, 235, 255)
+			else
+				btn.BackgroundColor3 = Color3.fromRGB(30, 31, 38)
+				btn.TextColor3 = Color3.fromRGB(175, 175, 190)
+			end
+		end
 	end
 end
-setTab(false)
 
-tabMainBtn.MouseButton1Click:Connect(function() setTab(false) end)
-tabFxBtn.MouseButton1Click:Connect(function() setTab(true) end)
+for k, btn in pairs(subTabButtons) do
+	btn.MouseButton1Click:Connect(function()
+		activeSubKey = k
+		isFxActive = false
+		refreshTabView()
+	end)
+end
+
+tabMainBtn.MouseButton1Click:Connect(function()
+	isFxActive = false
+	refreshTabView()
+end)
+
+tabFxBtn.MouseButton1Click:Connect(function()
+	isFxActive = true
+	refreshTabView()
+end)
+
+refreshTabView()
+local pageBasic = subTabPages.BASIC
+local pageDelay = subTabPages.DELAY
+local pageGate = subTabPages.GATE
+local pagePoint = subTabPages.POINT
 
 local function makeToggle(parent, text, order, initVal, onToggle)
 	local row = Instance.new("Frame")
@@ -1725,7 +1818,7 @@ local function makeNumBox(parent, text, order, minVal, maxVal, initVal, allowDec
 	end)
 end
 
-local function makeXYZSliderBar(parent, order)
+local function makeSingleGateXYZBar(parent, order, titleText, keyX, keyY, keyZ)
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, -4, 0, 76)
 	row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
@@ -1738,7 +1831,7 @@ local function makeXYZSliderBar(parent, order)
 	headLbl.Size = UDim2.new(1, -16, 0, 15)
 	headLbl.Position = UDim2.new(0, 10, 0, 3)
 	headLbl.BackgroundTransparency = 1
-	headLbl.Text = "Thanh góc cổng X / Y / Z (-180 đến 180)"
+	headLbl.Text = titleText
 	headLbl.TextColor3 = Color3.fromRGB(230, 230, 240)
 	headLbl.Font = Enum.Font.GothamSemibold
 	headLbl.TextSize = 10
@@ -1746,9 +1839,9 @@ local function makeXYZSliderBar(parent, order)
 	headLbl.Parent = row
 
 	local axes = {
-		{ key = "Gate_Rot_X", label = "X", y = 20, col = Color3.fromRGB(255, 110, 110) },
-		{ key = "Gate_Rot_Y", label = "Y", y = 38, col = Color3.fromRGB(110, 240, 140) },
-		{ key = "Gate_Rot_Z", label = "Z", y = 56, col = Color3.fromRGB(115, 200, 255) }
+		{ key = keyX, label = "X", y = 20, col = Color3.fromRGB(255, 110, 110) },
+		{ key = keyY, label = "Y", y = 38, col = Color3.fromRGB(110, 240, 140) },
+		{ key = keyZ, label = "Z", y = 56, col = Color3.fromRGB(115, 200, 255) }
 	}
 
 	for _, ax in ipairs(axes) do
@@ -2015,7 +2108,8 @@ local function makeSpectrumPicker(parent, order)
 		end
 	end)
 end
-makeToggle(mainPage, "Nhấn 2 lần để TP", 1, state.Enabled, function(val)
+
+makeToggle(pageBasic, "Nhấn 2 lần để TP", 1, state.Enabled, function(val)
 	state.Enabled = val
 end)
 
@@ -2024,7 +2118,7 @@ airRow.Size = UDim2.new(1, -4, 0, 32)
 airRow.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
 airRow.BorderSizePixel = 0
 airRow.LayoutOrder = 2
-airRow.Parent = mainPage
+airRow.Parent = pageBasic
 Instance.new("UICorner", airRow).CornerRadius = UDim.new(0, 2)
 
 local airLbl = Instance.new("TextLabel")
@@ -2067,51 +2161,82 @@ airBtn.MouseButton1Click:Connect(function()
 	saveData()
 end)
 
-makeToggle(mainPage, "Lên đỉnh", 3, state.Climb_Top, function(val)
+makeToggle(pageBasic, "Lên đỉnh", 3, state.Climb_Top, function(val)
 	state.Climb_Top = val
 end)
 
-makeToggle(mainPage, "Ép hạ Y", 4, state.Drop_Y, function(val)
+makeToggle(pageBasic, "Ép hạ Y", 4, state.Drop_Y, function(val)
 	state.Drop_Y = val
 end)
 
-makeToggle(mainPage, "Delay trước TP", 5, state.Pre_Delay_Enabled, function(val)
-	state.Pre_Delay_Enabled = val
-end)
-
-makeToggle(mainPage, "Tách chỉnh A & B", 6, state.Split_AB_Enabled, function(val)
-	state.Split_AB_Enabled = val
-end)
-
-makeNumBox(mainPage, "Thời gian A (mở)", 7, 0, 30, CONFIG.Delay_Time_A, true, function(val)
-	CONFIG.Delay_Time_A = val
-end)
-
-makeNumBox(mainPage, "Thời gian B (chờ)", 8, 0, 30, CONFIG.Delay_Time_B, true, function(val)
-	CONFIG.Delay_Time_B = val
-end)
-
-makeNumBox(mainPage, "Giây delay TP", 9, 0, 30, CONFIG.Pre_TP_Delay, true, function(val)
-	CONFIG.Pre_TP_Delay = val
-end)
-
-makeToggle(mainPage, "Delay chờ hồi", 10, state.Cooldown_Enabled, function(val)
-	state.Cooldown_Enabled = val
-end)
-
-makeNumBox(mainPage, "Giây chờ hồi", 11, 0, 30, CONFIG.TP_Cooldown, true, function(val)
-	CONFIG.TP_Cooldown = val
-end)
-
-makeNumBox(mainPage, "Tầm TP tối đa", 12, 10, 50000, CONFIG.Max_TP_Range, false, function(val)
-	CONFIG.Max_TP_Range = val
-end)
-
-makeToggle(mainPage, "Rìa map", 13, state.Edge_Guard, function(val)
+makeToggle(pageBasic, "Rìa map", 5, state.Edge_Guard, function(val)
 	state.Edge_Guard = val
 end)
 
-makeNumBox(mainPage, "Bán kính rìa map", 14, 50, 100000, CONFIG.Max_Map_Radius, false, function(val)
+makeToggle(pageDelay, "Delay trước TP", 1, state.Pre_Delay_Enabled, function(val)
+	state.Pre_Delay_Enabled = val
+end)
+
+makeToggle(pageDelay, "Tách chỉnh A & B", 2, state.Split_AB_Enabled, function(val)
+	state.Split_AB_Enabled = val
+end)
+
+makeNumBox(pageDelay, "Thời gian A (mở)", 3, 0, 30, CONFIG.Delay_Time_A, true, function(val)
+	CONFIG.Delay_Time_A = val
+end)
+
+makeNumBox(pageDelay, "Thời gian B (chờ)", 4, 0, 30, CONFIG.Delay_Time_B, true, function(val)
+	CONFIG.Delay_Time_B = val
+end)
+
+makeNumBox(pageDelay, "Giây delay TP", 5, 0, 30, CONFIG.Pre_TP_Delay, true, function(val)
+	CONFIG.Pre_TP_Delay = val
+end)
+
+makeToggle(pageDelay, "Delay chờ hồi", 6, state.Cooldown_Enabled, function(val)
+	state.Cooldown_Enabled = val
+end)
+
+makeNumBox(pageDelay, "Giây chờ hồi", 7, 0, 30, CONFIG.TP_Cooldown, true, function(val)
+	CONFIG.TP_Cooldown = val
+end)
+
+makeToggle(pageGate, "Mở cổng chờ chạm TP", 1, state.Portal_Wait_Touch_Only, function(val)
+	state.Portal_Wait_Touch_Only = val
+end)
+
+makeToggle(pageGate, "Cổng ngang", 2, state.Horizontal_Gate_Enabled, function(val)
+	state.Horizontal_Gate_Enabled = val
+end)
+
+makeToggle(pageGate, "Cổng dọc", 3, state.Vertical_Gate_Enabled, function(val)
+	state.Vertical_Gate_Enabled = val
+end)
+
+makeToggle(pageGate, "Chạm cổng mới TP", 4, state.Portal_Touch_TP, function(val)
+	state.Portal_Touch_TP = val
+end)
+
+makeSingleGateXYZBar(pageGate, 5, "Trục X / Y / Z Cổng A (-180 đến 180)", "GateA_Rot_X", "GateA_Rot_Y", "GateA_Rot_Z")
+makeSingleGateXYZBar(pageGate, 6, "Trục X / Y / Z Cổng B (-180 đến 180)", "GateB_Rot_X", "GateB_Rot_Y", "GateB_Rot_Z")
+
+makeNumBox(pageGate, "Kích cỡ cổng", 7, 2, 40, CONFIG.Portal_Size, true, function(val)
+	CONFIG.Portal_Size = val
+end)
+
+makeNumBox(pageGate, "Khoảng cách cổng", 8, 0, 100, CONFIG.Portal_Distance, true, function(val)
+	CONFIG.Portal_Distance = val
+end)
+
+makeNumBox(pageGate, "Thời gian cổng", 9, 0.2, 30, CONFIG.Portal_Duration, true, function(val)
+	CONFIG.Portal_Duration = val
+end)
+
+makeNumBox(pagePoint, "Tầm TP tối đa", 1, 10, 50000, CONFIG.Max_TP_Range, false, function(val)
+	CONFIG.Max_TP_Range = val
+end)
+
+makeNumBox(pagePoint, "Bán kính rìa map", 2, 50, 100000, CONFIG.Max_Map_Radius, false, function(val)
 	CONFIG.Max_Map_Radius = val
 end)
 
@@ -2119,8 +2244,8 @@ local lastPtRow = Instance.new("Frame")
 lastPtRow.Size = UDim2.new(1, -4, 0, 42)
 lastPtRow.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
 lastPtRow.BorderSizePixel = 0
-lastPtRow.LayoutOrder = 15
-lastPtRow.Parent = mainPage
+lastPtRow.LayoutOrder = 3
+lastPtRow.Parent = pagePoint
 Instance.new("UICorner", lastPtRow).CornerRadius = UDim.new(0, 2)
 
 local lastPtTitle = Instance.new("TextLabel")
@@ -2264,79 +2389,49 @@ compBtn.MouseButton1Click:Connect(function()
 	saveData()
 end)
 
-makeToggle(fxPage, "Mở cổng chờ chạm TP", 4, state.Portal_Wait_Touch_Only, function(val)
-	state.Portal_Wait_Touch_Only = val
-end)
-
-makeToggle(fxPage, "Cổng ngang", 5, state.Horizontal_Gate_Enabled, function(val)
-	state.Horizontal_Gate_Enabled = val
-end)
-
-makeToggle(fxPage, "Cổng dọc", 6, state.Vertical_Gate_Enabled, function(val)
-	state.Vertical_Gate_Enabled = val
-end)
-
-makeToggle(fxPage, "Hiệu ứng mở cửa", 7, state.Door_Open_FX_Enabled, function(val)
+makeToggle(fxPage, "Hiệu ứng mở cửa", 4, state.Door_Open_FX_Enabled, function(val)
 	state.Door_Open_FX_Enabled = val
 end)
 
-makeToggle(fxPage, "Hiệu ứng hình cầu", 8, state.Sphere_FX_Enabled, function(val)
+makeToggle(fxPage, "Hiệu ứng hình cầu", 5, state.Sphere_FX_Enabled, function(val)
 	state.Sphere_FX_Enabled = val
 end)
 
-makeToggle(fxPage, "Hào quang", 9, state.Aura_Enabled, function(val)
+makeToggle(fxPage, "Hào quang", 6, state.Aura_Enabled, function(val)
 	state.Aura_Enabled = val
 end)
 
-makeToggle(fxPage, "Tia nối cổng", 10, state.Bolt_Link_Enabled, function(val)
+makeToggle(fxPage, "Tia nối cổng", 7, state.Bolt_Link_Enabled, function(val)
 	state.Bolt_Link_Enabled = val
 end)
 
-makeToggle(fxPage, "Tia bắn tỏa", 11, state.Burst_FX_Enabled, function(val)
+makeToggle(fxPage, "Tia bắn tỏa", 8, state.Burst_FX_Enabled, function(val)
 	state.Burst_FX_Enabled = val
 end)
 
-makeXYZSliderBar(fxPage, 12)
+makeSpectrumPicker(fxPage, 9)
 
-makeSpectrumPicker(fxPage, 13)
-
-makeToggle(fxPage, "Chạm cổng mới TP", 14, state.Portal_Touch_TP, function(val)
-	state.Portal_Touch_TP = val
-end)
-
-makeNumBox(fxPage, "Kích cỡ cổng", 15, 2, 40, CONFIG.Portal_Size, true, function(val)
-	CONFIG.Portal_Size = val
-end)
-
-makeNumBox(fxPage, "Khoảng cách cổng", 16, 0, 100, CONFIG.Portal_Distance, true, function(val)
-	CONFIG.Portal_Distance = val
-end)
-
-makeNumBox(fxPage, "Thời gian cổng", 17, 0.2, 30, CONFIG.Portal_Duration, true, function(val)
-	CONFIG.Portal_Duration = val
-end)
-
-makeNumBox(fxPage, "Cỡ cầu ép", 18, 2, 50, CONFIG.Sphere_Size, true, function(val)
+makeNumBox(fxPage, "Cỡ cầu ép", 10, 2, 50, CONFIG.Sphere_Size, true, function(val)
 	CONFIG.Sphere_Size = val
 end)
 
-makeNumBox(fxPage, "Cường độ FX", 19, 0.2, 5, CONFIG.Effect_Intensity, true, function(val)
+makeNumBox(fxPage, "Cường độ FX", 11, 0.2, 5, CONFIG.Effect_Intensity, true, function(val)
 	CONFIG.Effect_Intensity = val
 end)
 
-makeNumBox(fxPage, "Độ nhiều FX", 20, 1, 24, CONFIG.Effect_Density, false, function(val)
+makeNumBox(fxPage, "Độ nhiều FX", 12, 1, 24, CONFIG.Effect_Density, false, function(val)
 	CONFIG.Effect_Density = val
 end)
 
-makeToggle(fxPage, "Mở rộng người gần", 21, state.Expand_Nearby, function(val)
+makeToggle(fxPage, "Mở rộng người gần", 13, state.Expand_Nearby, function(val)
 	state.Expand_Nearby = val
 end)
 
-makeNumBox(fxPage, "Bán kính mở rộng", 22, 4, 150, CONFIG.Expand_Radius, false, function(val)
+makeNumBox(fxPage, "Bán kính mở rộng", 14, 4, 150, CONFIG.Expand_Radius, false, function(val)
 	CONFIG.Expand_Radius = val
 end)
 
-makeToggle(fxPage, "Âm thanh", 23, state.Sound_Enabled, function(val)
+makeToggle(fxPage, "Âm thanh", 15, state.Sound_Enabled, function(val)
 	state.Sound_Enabled = val
 end)
 
@@ -2344,7 +2439,7 @@ local sndModeRow = Instance.new("Frame")
 sndModeRow.Size = UDim2.new(1, -4, 0, 32)
 sndModeRow.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
 sndModeRow.BorderSizePixel = 0
-sndModeRow.LayoutOrder = 24
+sndModeRow.LayoutOrder = 16
 sndModeRow.Parent = fxPage
 Instance.new("UICorner", sndModeRow).CornerRadius = UDim.new(0, 2)
 
@@ -2388,15 +2483,15 @@ sndModeBtn.MouseButton1Click:Connect(function()
 	saveData()
 end)
 
-makeNumBox(fxPage, "Âm lượng", 25, 0, 2, CONFIG.Sound_Volume, true, function(val)
+makeNumBox(fxPage, "Âm lượng", 17, 0, 2, CONFIG.Sound_Volume, true, function(val)
 	CONFIG.Sound_Volume = val
 end)
 
-makeNumBox(fxPage, "Cao độ âm", 26, 0.3, 3, CONFIG.Sound_Pitch, true, function(val)
+makeNumBox(fxPage, "Cao độ âm", 18, 0.3, 3, CONFIG.Sound_Pitch, true, function(val)
 	CONFIG.Sound_Pitch = val
 end)
 
-makeToggle(fxPage, "Hành động", 27, state.Action_Enabled, function(val)
+makeToggle(fxPage, "Hành động", 19, state.Action_Enabled, function(val)
 	state.Action_Enabled = val
 end)
 
